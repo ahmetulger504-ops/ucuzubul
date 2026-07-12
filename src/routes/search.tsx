@@ -118,8 +118,10 @@ function SearchPage() {
     return list;
   }, [allListings, search.mode, search.min, search.max, search.city, search.sort]);
 
-  const updateSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }) });
+  const updateSearch = (patch: Record<string, unknown>) =>
+    navigate({
+      search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }),
+    });
 
   const toggleSource = (s: MarketplaceSource) => {
     const next = sources.includes(s)
