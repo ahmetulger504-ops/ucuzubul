@@ -310,6 +310,26 @@ function SearchPage() {
 
           {query && isFetching && !data && <SkeletonList />}
 
+          {query && isFetching && !data && (
+            <div
+              className="rounded-xl border border-border bg-card p-4 text-sm"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="flex items-center gap-3">
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-muted border-t-foreground" />
+                <div>
+                  <div className="font-semibold">
+                    Sahibinden, Dolap, Letgo ve Gardrops taranıyor…
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Bu birkaç saniye sürebilir.
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {isError && (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
               <div className="font-semibold text-destructive">
