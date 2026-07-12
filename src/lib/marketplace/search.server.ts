@@ -17,21 +17,80 @@ function getClient() {
   return new Firecrawl({ apiKey });
 }
 
-// Açıklama / başlık içinden ilk TL fiyatını bulur.
+// Açıklama / başlık içinden en olası TL fiyatını bulur.
+// Kapsanan biçimler:
+//   12.500 TL, 12,500 ₺, 1250TL, 1.250.000 TL, TL 12.500, ₺12500,
+//   "12500 lira", "12.5 bin TL", "15bin", "1,2 milyon", "fiyat: 12500"
 function extractPriceTL(...texts: (string | null | undefined)[]): number | null {
   const blob = texts.filter(Boolean).join(" \n ");
   if (!blob) return null;
-  // 12.500 TL / 12,500 ₺ / 1250TL / 1.250.000 TL vb.
-  const re = /(\d{1,3}(?:[.\s]\d{3})+|\d{2,7})(?:[,.](\d{1,2}))?\s*(?:tl|₺|try)\b/gi;
-  const matches = Array.from(blob.matchAll(re));
-  for (const m of matches) {
-    const intPart = m[1].replace(/[.\s]/g, "");
-    const value = parseInt(intPart, 10);
-    if (!Number.isFinite(value)) continue;
-    if (value < 10) continue; // "1 TL" gibi anlamsız satırları at
-    return value;
+
+  // Sayı biçimi: 1.234.567 / 1,234,567 / 1234567 (+ ops. ondalık 12,5 veya 12.5)
+  const NUM = String.raw`(\d{1,3}(?:[.,\s]\d{3})+|\d{1,9})(?:[.,](\d{1,2}))?`;
+  const CURRENCY_AFTER = String.raw`\s*(tl|try|₺|lira|liraya|liradan)\b`;
+  const CURRENCY_BEFORE = String.raw`(?:tl|try|₺)\s*`;
+  const MULT = String.raw`\s*(bin|k|milyon|mn|m)?\b`;
+
+  const candidates: number[] = [];
+
+  const pushCandidate = (numStr: string, decStr: string | undefined, mult: string | undefined) => {
+    // Binlik ayraçlarını normalize et: 1.234.567 veya 1,234,567 → 1234567
+    // Ondalık ile karışmasın diye ayraç grup uzunluğu 3 olduğunda binlik say.
+    let intPart = numStr;
+    if (/[.,\s]/.test(intPart)) {
+      intPart = intPart.replace(/[.,\s]/g, "");
+    }
+    let value = parseInt(intPart, 10);
+    if (!Number.isFinite(value)) return;
+
+    // Ondalık: "12,5 bin" → 12.5
+    let floatValue: number = value;
+    if (decStr) {
+      floatValue = parseFloat(`${intPart}.${decStr}`);
+    }
+
+    const m = (mult ?? "").toLowerCase();
+    if (m === "bin" || m === "k") floatValue *= 1_000;
+    else if (m === "milyon" || m === "mn" || m === "m") floatValue *= 1_000_000;
+
+    value = Math.round(floatValue);
+    if (!Number.isFinite(value) || value < 50) return; // "1 TL" gibi gürültüyü ele
+    if (value > 500_000_000) return; // saçma büyük sayı
+    candidates.push(value);
+  };
+
+  // 1) Para birimi sayıdan SONRA: "12.500 TL", "15bin TL", "1,2 milyon ₺"
+  const reAfter = new RegExp(`${NUM}${MULT}${CURRENCY_AFTER}`, "gi");
+  for (const m of blob.matchAll(reAfter)) {
+    pushCandidate(m[1], m[2], m[3]);
   }
-  return null;
+
+  // 2) Para birimi sayıdan ÖNCE: "TL 12.500", "₺12500"
+  const reBefore = new RegExp(`${CURRENCY_BEFORE}${NUM}${MULT}`, "gi");
+  for (const m of blob.matchAll(reBefore)) {
+    pushCandidate(m[1], m[2], m[3]);
+  }
+
+  // 3) Çarpanla açık fiyat: "15 bin", "1,2 milyon" (TL yazmasa da)
+  const reMult = new RegExp(`${NUM}\\s*(bin|milyon)\\b`, "gi");
+  for (const m of blob.matchAll(reMult)) {
+    pushCandidate(m[1], m[2], m[3]);
+  }
+
+  // 4) "fiyat: 12.500" / "fiyatı 12500" — para birimi yoksa bile
+  const reLabeled = new RegExp(
+    String.raw`\bfiyat[ıi]?\s*[:=]?\s*${NUM}${MULT}`,
+    "gi",
+  );
+  for (const m of blob.matchAll(reLabeled)) {
+    pushCandidate(m[1], m[2], m[3]);
+  }
+
+  if (candidates.length === 0) return null;
+  // En düşük makul fiyatı seç — 2. el ilanlarda genelde asıl fiyat en küçük
+  // ve "5.000.000 görüntülenme" gibi büyük çöp sayıları elenir.
+  candidates.sort((a, b) => a - b);
+  return candidates[0];
 }
 
 // Basit şehir çıkarımı — Türkiye'nin büyük şehirleri açıklamada geçiyorsa.
