@@ -113,13 +113,11 @@ async function searchOneSource(
 
   try {
     // Firecrawl v2 search: web results only, scrape markdown for price extraction.
+    // Sadece arama snippet'i — scrape yapmıyoruz (çok yavaş).
+    // Fiyat/şehir bilgisini title + description'dan çıkarıyoruz.
     const res = await firecrawl.search(q, {
       limit,
       sources: ["web"],
-      scrapeOptions: {
-        formats: ["markdown"],
-        onlyMainContent: true,
-      },
     } as never);
 
     // SDK responses can differ: try `res.web`, else `res.data.web`, else `res.data`.
