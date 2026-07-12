@@ -1,0 +1,160 @@
+import Firecrawl from "@mendable/firecrawl-js";
+import { detectDefects } from "../defect-detector";
+import type { Listing, MarketplaceSource, SourceResult } from "./types";
+
+const SITE_DOMAIN: Record<MarketplaceSource, string> = {
+  sahibinden: "sahibinden.com",
+  dolap: "dolap.com",
+  letgo: "letgo.com",
+  gardrops: "gardrops.com",
+};
+
+function getClient() {
+  const apiKey = process.env.FIRECRAWL_API_KEY;
+  if (!apiKey) {
+    throw new Error("FIRECRAWL_API_KEY tanımlı değil");
+  }
+  return new Firecrawl({ apiKey });
+}
+
+// Açıklama / başlık içinden ilk TL fiyatını bulur.
+function extractPriceTL(...texts: (string | null | undefined)[]): number | null {
+  const blob = texts.filter(Boolean).join(" \n ");
+  if (!blob) return null;
+  // 12.500 TL / 12,500 ₺ / 1250TL / 1.250.000 TL vb.
+  const re = /(\d{1,3}(?:[.\s]\d{3})+|\d{2,7})(?:[,.](\d{1,2}))?\s*(?:tl|₺|try)\b/gi;
+  const matches = Array.from(blob.matchAll(re));
+  for (const m of matches) {
+    const intPart = m[1].replace(/[.\s]/g, "");
+    const value = parseInt(intPart, 10);
+    if (!Number.isFinite(value)) continue;
+    if (value < 10) continue; // "1 TL" gibi anlamsız satırları at
+    return value;
+  }
+  return null;
+}
+
+// Basit şehir çıkarımı — Türkiye'nin büyük şehirleri açıklamada geçiyorsa.
+const CITIES = [
+  "İstanbul","Istanbul","Ankara","İzmir","Izmir","Bursa","Antalya","Adana","Konya",
+  "Gaziantep","Kayseri","Mersin","Eskişehir","Eskisehir","Diyarbakır","Diyarbakir",
+  "Samsun","Denizli","Sakarya","Şanlıurfa","Sanliurfa","Trabzon","Malatya","Erzurum",
+  "Van","Balıkesir","Balikesir","Manisa","Kocaeli","Aydın","Aydin","Muğla","Mugla",
+  "Tekirdağ","Tekirdag","Hatay","Ordu","Afyon","Elazığ","Elazig",
+];
+function extractCity(...texts: (string | null | undefined)[]): string | null {
+  const blob = texts.filter(Boolean).join(" ");
+  for (const c of CITIES) {
+    const re = new RegExp(`\\b${c}\\b`, "i");
+    if (re.test(blob)) return c;
+  }
+  return null;
+}
+
+type FirecrawlWebResult = {
+  url?: string;
+  title?: string;
+  description?: string;
+  markdown?: string;
+  metadata?: {
+    ogImage?: string;
+    "og:image"?: string;
+    sourceURL?: string;
+  };
+  image?: string;
+};
+
+function normalizeResults(
+  source: MarketplaceSource,
+  raw: FirecrawlWebResult[],
+): Listing[] {
+  const domain = SITE_DOMAIN[source];
+  return raw
+    .map((r, i) => {
+      const url = r.url ?? r.metadata?.sourceURL ?? "";
+      if (!url || !url.includes(domain)) return null;
+      const title = (r.title ?? "").trim();
+      const description =
+        (r.description ?? r.markdown ?? "").toString().slice(0, 800).trim();
+      if (!title && !description) return null;
+      const priceTL = extractPriceTL(title, description, r.markdown);
+      const city = extractCity(title, description);
+      const image =
+        r.image ??
+        r.metadata?.ogImage ??
+        r.metadata?.["og:image"] ??
+        null;
+      const defect = detectDefects(`${title}\n${description}`);
+      const listing: Listing = {
+        id: `${source}-${i}-${url}`,
+        source,
+        title: title || "(başlık yok)",
+        priceTL,
+        city,
+        imageUrl: image,
+        url,
+        description,
+        hasDefect: defect.hasDefect,
+        matchedDefectTerms: defect.matchedTerms,
+      };
+      return listing;
+    })
+    .filter((x): x is Listing => x !== null);
+}
+
+async function searchOneSource(
+  source: MarketplaceSource,
+  query: string,
+  limit: number,
+): Promise<SourceResult> {
+  const domain = SITE_DOMAIN[source];
+  const firecrawl = getClient();
+  const q = `site:${domain} ${query}`;
+
+  try {
+    // Firecrawl v2 search: web results only, scrape markdown for price extraction.
+    const res = await firecrawl.search(q, {
+      limit,
+      sources: ["web"],
+      scrapeOptions: {
+        formats: ["markdown"],
+        onlyMainContent: true,
+      },
+    } as never);
+
+    // SDK responses can differ: try `res.web`, else `res.data.web`, else `res.data`.
+    const anyRes = res as unknown as {
+      web?: FirecrawlWebResult[];
+      data?: FirecrawlWebResult[] | { web?: FirecrawlWebResult[] };
+    };
+    const web: FirecrawlWebResult[] =
+      anyRes.web ??
+      (Array.isArray(anyRes.data)
+        ? anyRes.data
+        : anyRes.data?.web ?? []);
+
+    const listings = normalizeResults(source, web);
+    return { source, listings };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[marketplace:${source}] arama hatası:`, message);
+    return { source, listings: [], error: message };
+  }
+}
+
+export async function searchAllMarketplaces(
+  query: string,
+  sources: MarketplaceSource[],
+  limitPerSource: number,
+): Promise<SourceResult[]> {
+  const jobs = sources.map((s) => searchOneSource(s, query, limitPerSource));
+  const settled = await Promise.allSettled(jobs);
+  return settled.map((s, i) => {
+    if (s.status === "fulfilled") return s.value;
+    return {
+      source: sources[i],
+      listings: [],
+      error: s.reason instanceof Error ? s.reason.message : String(s.reason),
+    };
+  });
+}
