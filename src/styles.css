@@ -65,6 +65,9 @@
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
+  --brand: oklch(0.68 0.19 45);
+  --brand-foreground: oklch(0.99 0 0);
+  --brand-soft: oklch(0.97 0.03 60);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.129 0.042 264.695);
   --popover: oklch(1 0 0);
