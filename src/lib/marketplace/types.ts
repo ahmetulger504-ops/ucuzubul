@@ -15,6 +15,8 @@ export type Listing = {
   description: string;
   hasDefect: boolean;
   matchedDefectTerms: string[];
+  hasWarning: boolean;
+  matchedWarningTerms: string[];
 };
 
 export type SourceResult = {
