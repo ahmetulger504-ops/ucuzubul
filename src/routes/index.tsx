@@ -24,6 +24,7 @@ function Index() {
         min: 0,
         max: 0,
         city: "",
+        priced: 0,
       },
     });
   };
