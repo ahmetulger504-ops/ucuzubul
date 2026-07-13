@@ -7,7 +7,7 @@ const SOURCE_ENUM = z.enum(["sahibinden", "dolap", "letgo", "gardrops"]);
 const inputSchema = z.object({
   query: z.string().trim().min(2).max(100),
   sources: z.array(SOURCE_ENUM).min(1).max(4),
-  limitPerSource: z.number().int().min(3).max(50).default(30),
+  limitPerSource: z.number().int().min(3).max(80).default(50),
 });
 
 export const searchMarketplaces = createServerFn({ method: "POST" })

@@ -1,37 +1,25 @@
 ## Amaç
-Daha çok ilan getir, sonra "en ucuz + sıkıntısız" filtresi anlamlı çalışsın. Şu an her siteden ~10 snippet çekiyoruz; çoğunda fiyat/şehir eksik olduğu için liste ince kalıyor.
+Daha çok **fiyatlı** ilan yakalamak için sorgu varyantlarını genişlet ve kaynak başına toplam ilan tavanını yükselt.
 
-## Yapılacaklar
+## Değişiklikler
 
-### 1. Kaynak başına ilan sayısını artır
-- `limitPerSource` üst sınırı 20 → **50**; varsayılan 10 → **30**.
-- Firecrawl `search` tek çağrıda sınırlı sonuç veriyor. Her kaynak için **2-3 sorgu varyantı** paralel çalıştır ve URL bazında dedup et:
-  - `site:domain "<query>"` (tam eşleşme)
-  - `site:domain <query> ikinci el`
-  - `site:domain <query> satılık`
-- Dolap/Gardrops için ek olarak site içi arama URL'sini scrape et (`dolap.com/tr/arama?query=...`, `gardrops.com/arama?q=...`) — bu sayfalardan onlarca ilan linki + fiyat çıkıyor.
+### `src/lib/marketplace/search.server.ts`
+- Varyant listesini 3'ten **6**'ya çıkar (Firecrawl `site:` araması varyant başına farklı SERP getirir → dedup sonrası net ilan sayısı büyür):
+  1. `site:{domain} "{query}"`
+  2. `site:{domain} {query} ikinci el`
+  3. `site:{domain} {query} satılık`
+  4. `site:{domain} {query} fiyat` *(fiyat kelimesi snippet'te fiyat çıkma ihtimalini artırır)*
+  5. `site:{domain} {query} TL`
+  6. `site:{domain} {query} temiz` *(kusursuz ilanlarda sık geçer, sıkıntısız modu için besleyici)*
+- `perVariant` hesabını gevşet: `Math.max(10, Math.ceil(limit * 0.6))` — her varyant kendi başına daha çok sonuç çeksin, dedup zaten fazlasını kırpar.
+- Dedup sonrası `slice(limit)` yerine **fiyatlı ilanları önce, fiyatsızları sonra** koyarak `slice(limit)` uygula — böylece limit dolarken fiyatsızlar fiyatlıları dışarı atmaz.
 
-### 2. Fiyatsız ilanları da göster ama işaretle
-- Şu an fiyat çıkarılamayan ilan liste sonunda kalıyor; kullanıcı bunları "fiyat sor" olarak görebilsin diye "Fiyat bilinmiyor" rozetiyle listelensin, sıralamada en alta atılsın (zaten öyle).
-- Sadece "min > 0" gibi kesin fiyat filtresi aktifse fiyatsızlar gizlensin.
+### `src/lib/marketplace-search.functions.ts`
+- `limitPerSource` üst sınırı 50 → **80**, varsayılan 30 → **50**.
 
-### 3. Snippet zenginleştirme (opsiyonel hızlı scrape)
-- Snippet'inde fiyat çıkmayan ilk N (örn. 15) ilan için Firecrawl `scrape` markdown ile paralel tur at (kısa timeout, hata olursa snippet ile devam). Böylece fiyat isabet oranı belirgin artar.
-- Sahibinden'de bot koruması olduğu için bu tur sık başarısız olabilir; başarısızlıkta ilan yine snippet verisiyle listede kalır.
-
-### 4. Kusur tespitini yumuşat
-- "kutusuz / faturasız / aksesuarsız" kelimelerini **kusur değil "uyarı"** kategorisine al — "sıkıntısız" modunda bunları elemesin, sadece kartta küçük not göster. Böylece filtre çok agresif olduğu için boş liste sorunu azalır.
-- Ayrı bir `WARN_KEYWORDS` listesi tanımla; `detectDefects` `{ hasDefect, hasWarning, matchedTerms, warnTerms }` döndürsün.
-
-### 5. UI'da toplam sayaç ve durum
-- Sonuç sayfası başına "**X ilan bulundu · Y sıkıntısız · Z fiyatlı**" özet çubuğu.
-- Kaynak rozetlerinde "N ilan" göster (Sahibinden 12, Dolap 24, ...).
-
-## Dokunulacak dosyalar
-- `src/lib/marketplace/search.server.ts` — çoklu sorgu varyantı, dedup, ops. detay scrape, artan limit.
-- `src/lib/marketplace-search.functions.ts` — Zod `limitPerSource.max(50).default(30)`.
-- `src/lib/defect-keywords.ts` + `src/lib/defect-detector.ts` — WARN ayrımı.
-- `src/routes/search.tsx` — özet çubuğu, kaynak sayaçları, "fiyatsızları gizle" toggle'ı.
+### `src/routes/search.tsx`
+- `queryFn` içindeki `limitPerSource: 30` → **50**.
 
 ## Notlar
-- Firecrawl kredisi 3x sorgu × 4 site = tek arama başına ~12 arama çağrısı + opsiyonel ~15 scrape. Kullanım artacak; kabul edilebilir mi diye onayını bekliyorum. Kredi tasarrufu istersen varyant sayısını 2'ye indiririm veya detay scrape'i kapalı bırakırım.
+- Firecrawl çağrısı arama başına 4 site × 6 varyant = **24 search call**'a çıkar (önceden 12). Kredi tüketimi iki katına çıkacak; kabul edilebilir değilse varyant sayısını 4'e indirebilirim.
+- Scrape yapmadığımız için gecikme artışı sınırlı (paralel `Promise.allSettled`); pratikte 1-2 saniye ek gecikme bekliyorum.
