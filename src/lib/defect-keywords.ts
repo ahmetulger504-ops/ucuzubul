@@ -51,12 +51,6 @@ export const DEFECT_KEYWORDS: string[] = [
   "eksik",
   "eksiği var",
   "eksigi var",
-  "aksesuarsız",
-  "aksesuarsiz",
-  "kutusuz",
-  "faturasız",
-  "faturasiz",
-  "garantisiz",
   "boya atmış",
   "boya atmis",
   "yamuk",
@@ -71,4 +65,18 @@ export const DEFECT_KEYWORDS: string[] = [
   "face id çalışmıyor",
   "çalışmıyor",
   "calismiyor",
+];
+
+// "Kusur" sayılmayan ama kullanıcıya bildirmek istediğimiz yumuşak uyarılar.
+// Bunlar "sıkıntısız" modunda ilanı ELEMEZ, sadece kartta not olarak görünür.
+export const WARNING_KEYWORDS: string[] = [
+  "kutusuz",
+  "aksesuarsız",
+  "aksesuarsiz",
+  "faturasız",
+  "faturasiz",
+  "garantisiz",
+  "kutusu yok",
+  "faturası yok",
+  "aksesuarları yok",
 ];

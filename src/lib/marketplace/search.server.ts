@@ -155,10 +155,23 @@ function normalizeResults(
         description,
         hasDefect: defect.hasDefect,
         matchedDefectTerms: defect.matchedTerms,
+        hasWarning: defect.hasWarning,
+        matchedWarningTerms: defect.warningTerms,
       };
       return listing;
     })
     .filter((x): x is Listing => x !== null);
+}
+
+function extractWeb(res: unknown): FirecrawlWebResult[] {
+  const anyRes = res as {
+    web?: FirecrawlWebResult[];
+    data?: FirecrawlWebResult[] | { web?: FirecrawlWebResult[] };
+  };
+  return (
+    anyRes.web ??
+    (Array.isArray(anyRes.data) ? anyRes.data : anyRes.data?.web ?? [])
+  );
 }
 
 async function searchOneSource(
@@ -168,35 +181,49 @@ async function searchOneSource(
 ): Promise<SourceResult> {
   const domain = SITE_DOMAIN[source];
   const firecrawl = getClient();
-  const q = `site:${domain} ${query}`;
 
-  try {
-    // Firecrawl v2 search: web results only, scrape markdown for price extraction.
-    // Sadece arama snippet'i — scrape yapmıyoruz (çok yavaş).
-    // Fiyat/şehir bilgisini title + description'dan çıkarıyoruz.
-    const res = await firecrawl.search(q, {
-      limit,
-      sources: ["web"],
-    } as never);
+  // Kaynak başına birden çok sorgu varyantı çalıştır, URL bazında dedup et.
+  const variants = [
+    `site:${domain} "${query}"`,
+    `site:${domain} ${query} ikinci el`,
+    `site:${domain} ${query} satılık`,
+  ];
+  const perVariant = Math.max(5, Math.ceil(limit / 2));
 
-    // SDK responses can differ: try `res.web`, else `res.data.web`, else `res.data`.
-    const anyRes = res as unknown as {
-      web?: FirecrawlWebResult[];
-      data?: FirecrawlWebResult[] | { web?: FirecrawlWebResult[] };
-    };
-    const web: FirecrawlWebResult[] =
-      anyRes.web ??
-      (Array.isArray(anyRes.data)
-        ? anyRes.data
-        : anyRes.data?.web ?? []);
+  const errors: string[] = [];
+  const settled = await Promise.allSettled(
+    variants.map((q) =>
+      firecrawl.search(q, { limit: perVariant, sources: ["web"] } as never),
+    ),
+  );
 
-    const listings = normalizeResults(source, web);
-    return { source, listings };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[marketplace:${source}] arama hatası:`, message);
-    return { source, listings: [], error: message };
+  const raw: FirecrawlWebResult[] = [];
+  for (const s of settled) {
+    if (s.status === "fulfilled") {
+      raw.push(...extractWeb(s.value));
+    } else {
+      const msg = s.reason instanceof Error ? s.reason.message : String(s.reason);
+      errors.push(msg);
+    }
   }
+
+  // URL bazında dedup
+  const seen = new Set<string>();
+  const deduped: FirecrawlWebResult[] = [];
+  for (const r of raw) {
+    const url = r.url ?? r.metadata?.sourceURL ?? "";
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    deduped.push(r);
+  }
+
+  const listings = normalizeResults(source, deduped).slice(0, limit);
+
+  if (listings.length === 0 && errors.length > 0) {
+    console.error(`[marketplace:${source}] tüm varyantlar başarısız:`, errors[0]);
+    return { source, listings: [], error: errors[0] };
+  }
+  return { source, listings };
 }
 
 export async function searchAllMarketplaces(
