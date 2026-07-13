@@ -183,12 +183,16 @@ async function searchOneSource(
   const firecrawl = getClient();
 
   // Kaynak başına birden çok sorgu varyantı çalıştır, URL bazında dedup et.
+  // Varyantlar farklı SERP sonuçları döner → dedup sonrası net ilan sayısı büyür.
   const variants = [
     `site:${domain} "${query}"`,
     `site:${domain} ${query} ikinci el`,
     `site:${domain} ${query} satılık`,
+    `site:${domain} ${query} fiyat`,
+    `site:${domain} ${query} TL`,
+    `site:${domain} ${query} temiz`,
   ];
-  const perVariant = Math.max(5, Math.ceil(limit / 2));
+  const perVariant = Math.max(10, Math.ceil(limit * 0.6));
 
   const errors: string[] = [];
   const settled = await Promise.allSettled(
@@ -217,7 +221,14 @@ async function searchOneSource(
     deduped.push(r);
   }
 
-  const listings = normalizeResults(source, deduped).slice(0, limit);
+  // Fiyatlı ilanları öne al ki limit dolarken fiyatsızlar fiyatlıları dışarı atmasın.
+  const normalized = normalizeResults(source, deduped);
+  normalized.sort((a, b) => {
+    const ap = a.priceTL !== null ? 0 : 1;
+    const bp = b.priceTL !== null ? 0 : 1;
+    return ap - bp;
+  });
+  const listings = normalized.slice(0, limit);
 
   if (listings.length === 0 && errors.length > 0) {
     console.error(`[marketplace:${source}] tüm varyantlar başarısız:`, errors[0]);
