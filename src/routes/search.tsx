@@ -29,6 +29,7 @@ const searchSchema = z.object({
   min: fallback(z.number(), 0).default(0),
   max: fallback(z.number(), 0).default(0),
   city: fallback(z.string(), "").default(""),
+  priced: fallback(z.number(), 0).default(0), // 1 = fiyatsızları gizle
 });
 
 export const Route = createFileRoute("/search")({
@@ -78,7 +79,7 @@ function SearchPage() {
     staleTime: 60_000,
     queryFn: () =>
       searchFn({
-        data: { query, sources, limitPerSource: 10 },
+        data: { query, sources, limitPerSource: 30 },
       }),
   });
 
@@ -91,6 +92,9 @@ function SearchPage() {
     let list = allListings;
     if (search.mode === "safe") {
       list = list.filter((l) => !l.hasDefect);
+    }
+    if (search.priced === 1) {
+      list = list.filter((l) => l.priceTL !== null);
     }
     if (search.min > 0) {
       list = list.filter((l) => l.priceTL !== null && l.priceTL >= search.min);
@@ -116,7 +120,14 @@ function SearchPage() {
       );
     }
     return list;
-  }, [allListings, search.mode, search.min, search.max, search.city, search.sort]);
+  }, [allListings, search.mode, search.priced, search.min, search.max, search.city, search.sort]);
+
+  const stats = useMemo(() => {
+    const total = allListings.length;
+    const clean = allListings.filter((l) => !l.hasDefect).length;
+    const priced = allListings.filter((l) => l.priceTL !== null).length;
+    return { total, clean, priced };
+  }, [allListings]);
 
   const updateSearch = (patch: Record<string, unknown>) =>
     navigate({
@@ -287,6 +298,19 @@ function SearchPage() {
               <option value="expensive">En pahalı</option>
             </select>
           </FilterCard>
+
+          <FilterCard title="Fiyat bilgisi">
+            <label className="flex items-center gap-2 rounded-lg p-2 hover:bg-muted">
+              <input
+                type="checkbox"
+                checked={search.priced === 1}
+                onChange={(e) =>
+                  updateSearch({ priced: e.target.checked ? 1 : 0 })
+                }
+              />
+              <span className="text-sm">Fiyatsız ilanları gizle</span>
+            </label>
+          </FilterCard>
         </aside>
 
         {/* Results */}
@@ -297,7 +321,8 @@ function SearchPage() {
             </h1>
             {data && (
               <span className="text-sm text-muted-foreground">
-                {filtered.length} ilan · {allListings.length} toplam bulundu
+                {filtered.length} gösteriliyor · {stats.total} bulundu ·{" "}
+                {stats.clean} sıkıntısız · {stats.priced} fiyatlı
               </span>
             )}
           </div>
@@ -474,6 +499,14 @@ function ListingCard({ listing }: { listing: Listing }) {
                 title={`Uyarı: ${listing.matchedDefectTerms.join(", ")}`}
               >
                 ⚠ kusur geçiyor
+              </span>
+            )}
+            {!listing.hasDefect && listing.hasWarning && (
+              <span
+                className="rounded-md border border-border bg-muted px-2 py-0.5 text-muted-foreground"
+                title={`Not: ${listing.matchedWarningTerms.join(", ")}`}
+              >
+                {listing.matchedWarningTerms[0]}
               </span>
             )}
             <a
