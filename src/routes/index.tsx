@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { SearchAutocomplete } from "@/components/search-autocomplete";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -10,9 +11,8 @@ function Index() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const query = q.trim();
+  const submit = (val: string) => {
+    const query = val.trim();
     if (query.length < 2) return;
     navigate({
       to: "/search",
@@ -69,15 +69,20 @@ function Index() {
         </p>
 
         <form
-          onSubmit={onSubmit}
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(q);
+          }}
           className="mx-auto mt-10 flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-border bg-card p-2 shadow-sm sm:flex-row sm:items-center sm:gap-2"
         >
-          <input
-            autoFocus
+          <SearchAutocomplete
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={setQ}
+            onSubmit={submit}
+            autoFocus
             placeholder="Örn: iPhone 13, Nike Air Force 1, kanepe, PS5"
-            className="w-full flex-1 rounded-xl bg-transparent px-4 py-3 text-base outline-none placeholder:text-muted-foreground"
+            containerClassName="w-full flex-1"
+            inputClassName="w-full rounded-xl bg-transparent px-4 py-3 text-base outline-none placeholder:text-muted-foreground"
           />
           <button
             type="submit"
