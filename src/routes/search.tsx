@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useMemo, useState } from "react";
 import { searchMarketplaces } from "@/lib/marketplace-search.functions";
 import { useExclusionKeywords } from "@/lib/use-exclusion-keywords";
+import { SearchAutocomplete } from "@/components/search-autocomplete";
 import {
   SOURCE_LABEL,
   type Listing,
@@ -78,6 +79,7 @@ function SearchPage() {
     clear: clearExclusions,
   } = useExclusionKeywords();
   const [exclusionInput, setExclusionInput] = useState("");
+  const [headerQ, setHeaderQ] = useState(query);
 
   const searchFn = useServerFn(searchMarketplaces);
 
@@ -182,22 +184,25 @@ function SearchPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              const form = e.currentTarget as HTMLFormElement;
-              const input = form.elements.namedItem("q") as HTMLInputElement;
-              const val = input.value.trim();
+              const val = headerQ.trim();
               if (val.length >= 2) updateSearch({ q: val });
             }}
-            className="ml-auto flex flex-1 max-w-xl items-center rounded-xl border border-border bg-background"
+            className="ml-auto flex flex-1 max-w-xl items-center gap-1 rounded-xl border border-border bg-background pr-1"
           >
-            <input
-              name="q"
-              defaultValue={query}
+            <SearchAutocomplete
+              value={headerQ}
+              onChange={setHeaderQ}
+              onSubmit={(v) => {
+                const val = v.trim();
+                if (val.length >= 2) updateSearch({ q: val });
+              }}
               placeholder="Ürün ara..."
-              className="w-full flex-1 rounded-xl bg-transparent px-4 py-2 text-sm outline-none"
+              containerClassName="flex-1"
+              inputClassName="w-full rounded-xl bg-transparent px-4 py-2 text-sm outline-none"
             />
             <button
               type="submit"
-              className="mr-1 rounded-lg px-4 py-1.5 text-sm font-semibold"
+              className="rounded-lg px-4 py-1.5 text-sm font-semibold"
               style={{
                 background: "var(--color-brand)",
                 color: "var(--color-brand-foreground)",
