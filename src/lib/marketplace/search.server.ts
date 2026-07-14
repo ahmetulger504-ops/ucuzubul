@@ -126,8 +126,13 @@ type FirecrawlWebResult = {
 function normalizeResults(
   source: MarketplaceSource,
   raw: FirecrawlWebResult[],
+  query: string,
 ): Listing[] {
   const domain = SITE_DOMAIN[source];
+  const qTokens = tokenize(query);
+  const queryHasAccessory = ACCESSORY_TERMS.some((t) =>
+    query.toLowerCase().includes(t),
+  );
   return raw
     .map((r, i) => {
       const url = r.url ?? r.metadata?.sourceURL ?? "";
@@ -136,6 +141,20 @@ function normalizeResults(
       const description =
         (r.description ?? r.markdown ?? "").toString().slice(0, 800).trim();
       if (!title && !description) return null;
+      const haystack = `${title} ${description}`.toLowerCase();
+      // Relevance: en az bir anlamlı token başlık+açıklamada geçmeli;
+      // birden fazla token varsa çoğunluğu tutmalı.
+      if (qTokens.length > 0) {
+        const hits = qTokens.filter((t) => haystack.includes(t)).length;
+        const needed = qTokens.length <= 2 ? qTokens.length : Math.ceil(qTokens.length * 0.6);
+        if (hits < needed) return null;
+      }
+      // Aksesuar filtresi: kullanıcı "kılıf" gibi aksesuar aramıyorsa
+      // başlıkta aksesuar geçen ilanları ele.
+      if (!queryHasAccessory) {
+        const titleLower = title.toLowerCase();
+        if (ACCESSORY_TERMS.some((t) => titleLower.includes(t))) return null;
+      }
       const priceTL = extractPriceTL(title, description, r.markdown);
       const city = extractCity(title, description);
       const image =
