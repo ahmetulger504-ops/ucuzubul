@@ -110,6 +110,30 @@ function extractCity(...texts: (string | null | undefined)[]): string | null {
   return null;
 }
 
+// Aksesuar terimleri — kullanıcı bunlardan birini aramadıysa başlığında
+// bunlar geçen ilanlar filtrelenir (örn. "iPhone 13" araması → "kılıf" çıkmasın).
+const ACCESSORY_TERMS: string[] = [
+  "kılıf", "kilif", "kapak",
+  "ekran koruyucu", "cam koruyucu", "temperli cam",
+  "şarj kablosu", "sarj kablosu", "şarj aleti", "sarj aleti", "adaptör", "adaptor",
+  "kulaklık", "kulaklik", "airpods kılıf",
+  "stand", "tutucu", "araç tutucu", "arac tutucu",
+  "powerbank", "power bank",
+  "sticker", "çıkartma", "cikartma",
+  "askı", "aski", "askılık",
+];
+
+// Sorguyu anlamlı token'lara böl (2+ karakter, aksan/noktalama sadeleştirilmiş).
+function tokenize(q: string): string[] {
+  const STOP = new Set(["ve", "ile", "icin", "için", "the", "a", "of"]);
+  return q
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !STOP.has(t));
+}
+
 type FirecrawlWebResult = {
   url?: string;
   title?: string;
