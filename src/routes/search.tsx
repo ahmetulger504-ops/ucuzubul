@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { searchMarketplaces } from "@/lib/marketplace-search.functions";
+import { useExclusionKeywords } from "@/lib/use-exclusion-keywords";
 import {
   SOURCE_LABEL,
   type Listing,
@@ -70,6 +71,13 @@ function SearchPage() {
   const navigate = useNavigate({ from: "/search" });
   const sources = parseSources(search.sources);
   const query = search.q.trim();
+  const {
+    keywords: exclusions,
+    add: addExclusion,
+    remove: removeExclusion,
+    clear: clearExclusions,
+  } = useExclusionKeywords();
+  const [exclusionInput, setExclusionInput] = useState("");
 
   const searchFn = useServerFn(searchMarketplaces);
 
@@ -96,6 +104,12 @@ function SearchPage() {
     if (search.priced === 1) {
       list = list.filter((l) => l.priceTL !== null);
     }
+    if (exclusions.length > 0) {
+      list = list.filter((l) => {
+        const hay = `${l.title} ${l.description}`.toLowerCase();
+        return !exclusions.some((k) => hay.includes(k));
+      });
+    }
     if (search.min > 0) {
       list = list.filter((l) => l.priceTL !== null && l.priceTL >= search.min);
     }
@@ -120,7 +134,7 @@ function SearchPage() {
       );
     }
     return list;
-  }, [allListings, search.mode, search.priced, search.min, search.max, search.city, search.sort]);
+  }, [allListings, exclusions, search.mode, search.priced, search.min, search.max, search.city, search.sort]);
 
   const stats = useMemo(() => {
     const total = allListings.length;
