@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { searchMarketplaces } from "@/lib/marketplace-search.functions";
+import { useExclusionKeywords } from "@/lib/use-exclusion-keywords";
 import {
   SOURCE_LABEL,
   type Listing,
@@ -70,6 +71,13 @@ function SearchPage() {
   const navigate = useNavigate({ from: "/search" });
   const sources = parseSources(search.sources);
   const query = search.q.trim();
+  const {
+    keywords: exclusions,
+    add: addExclusion,
+    remove: removeExclusion,
+    clear: clearExclusions,
+  } = useExclusionKeywords();
+  const [exclusionInput, setExclusionInput] = useState("");
 
   const searchFn = useServerFn(searchMarketplaces);
 
@@ -96,6 +104,12 @@ function SearchPage() {
     if (search.priced === 1) {
       list = list.filter((l) => l.priceTL !== null);
     }
+    if (exclusions.length > 0) {
+      list = list.filter((l) => {
+        const hay = `${l.title} ${l.description}`.toLowerCase();
+        return !exclusions.some((k) => hay.includes(k));
+      });
+    }
     if (search.min > 0) {
       list = list.filter((l) => l.priceTL !== null && l.priceTL >= search.min);
     }
@@ -120,7 +134,7 @@ function SearchPage() {
       );
     }
     return list;
-  }, [allListings, search.mode, search.priced, search.min, search.max, search.city, search.sort]);
+  }, [allListings, exclusions, search.mode, search.priced, search.min, search.max, search.city, search.sort]);
 
   const stats = useMemo(() => {
     const total = allListings.length;
@@ -310,6 +324,67 @@ function SearchPage() {
               />
               <span className="text-sm">Fiyatsız ilanları gizle</span>
             </label>
+          </FilterCard>
+
+          <FilterCard title="Asla gösterme (kendi kuralların)">
+            <p className="px-1 pb-1 text-xs text-muted-foreground">
+              Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında
+              saklanır, aramalar arası korunur.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!exclusionInput.trim()) return;
+                addExclusion(exclusionInput);
+                setExclusionInput("");
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={exclusionInput}
+                onChange={(e) => setExclusionInput(e.target.value)}
+                placeholder="Örn: kılıf, replika"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+              />
+              <button
+                type="submit"
+                className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold"
+                style={{
+                  background: "var(--color-brand)",
+                  color: "var(--color-brand-foreground)",
+                }}
+              >
+                Ekle
+              </button>
+            </form>
+            {exclusions.length > 0 && (
+              <>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {exclusions.map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => removeExclusion(k)}
+                      className="group inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-destructive/50 hover:text-destructive"
+                      title="Kaldırmak için tıkla"
+                    >
+                      <span>{k}</span>
+                      <span className="text-muted-foreground group-hover:text-destructive">
+                        ×
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={clearExclusions}
+                  className="mt-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                >
+                  Tümünü temizle
+                </button>
+              </>
+            )}
           </FilterCard>
         </aside>
 
