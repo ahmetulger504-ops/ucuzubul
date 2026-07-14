@@ -325,6 +325,67 @@ function SearchPage() {
               <span className="text-sm">Fiyatsız ilanları gizle</span>
             </label>
           </FilterCard>
+
+          <FilterCard title="Asla gösterme (kendi kuralların)">
+            <p className="px-1 pb-1 text-xs text-muted-foreground">
+              Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında
+              saklanır, aramalar arası korunur.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!exclusionInput.trim()) return;
+                addExclusion(exclusionInput);
+                setExclusionInput("");
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={exclusionInput}
+                onChange={(e) => setExclusionInput(e.target.value)}
+                placeholder="Örn: kılıf, replika"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+              />
+              <button
+                type="submit"
+                className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold"
+                style={{
+                  background: "var(--color-brand)",
+                  color: "var(--color-brand-foreground)",
+                }}
+              >
+                Ekle
+              </button>
+            </form>
+            {exclusions.length > 0 && (
+              <>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {exclusions.map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => removeExclusion(k)}
+                      className="group inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-destructive/50 hover:text-destructive"
+                      title="Kaldırmak için tıkla"
+                    >
+                      <span>{k}</span>
+                      <span className="text-muted-foreground group-hover:text-destructive">
+                        ×
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={clearExclusions}
+                  className="mt-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                >
+                  Tümünü temizle
+                </button>
+              </>
+            )}
+          </FilterCard>
         </aside>
 
         {/* Results */}
