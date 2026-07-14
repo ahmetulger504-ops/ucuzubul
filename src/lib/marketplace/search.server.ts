@@ -265,7 +265,7 @@ async function searchOneSource(
   }
 
   // Fiyatlı ilanları öne al ki limit dolarken fiyatsızlar fiyatlıları dışarı atmasın.
-  const normalized = normalizeResults(source, deduped);
+  const normalized = normalizeResults(source, deduped, query);
   normalized.sort((a, b) => {
     const ap = a.priceTL !== null ? 0 : 1;
     const bp = b.priceTL !== null ? 0 : 1;
