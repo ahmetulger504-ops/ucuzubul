@@ -110,6 +110,30 @@ function extractCity(...texts: (string | null | undefined)[]): string | null {
   return null;
 }
 
+// Aksesuar terimleri — kullanıcı bunlardan birini aramadıysa başlığında
+// bunlar geçen ilanlar filtrelenir (örn. "iPhone 13" araması → "kılıf" çıkmasın).
+const ACCESSORY_TERMS: string[] = [
+  "kılıf", "kilif", "kapak",
+  "ekran koruyucu", "cam koruyucu", "temperli cam",
+  "şarj kablosu", "sarj kablosu", "şarj aleti", "sarj aleti", "adaptör", "adaptor",
+  "kulaklık", "kulaklik", "airpods kılıf",
+  "stand", "tutucu", "araç tutucu", "arac tutucu",
+  "powerbank", "power bank",
+  "sticker", "çıkartma", "cikartma",
+  "askı", "aski", "askılık",
+];
+
+// Sorguyu anlamlı token'lara böl (2+ karakter, aksan/noktalama sadeleştirilmiş).
+function tokenize(q: string): string[] {
+  const STOP = new Set(["ve", "ile", "icin", "için", "the", "a", "of"]);
+  return q
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !STOP.has(t));
+}
+
 type FirecrawlWebResult = {
   url?: string;
   title?: string;
@@ -126,8 +150,13 @@ type FirecrawlWebResult = {
 function normalizeResults(
   source: MarketplaceSource,
   raw: FirecrawlWebResult[],
+  query: string,
 ): Listing[] {
   const domain = SITE_DOMAIN[source];
+  const qTokens = tokenize(query);
+  const queryHasAccessory = ACCESSORY_TERMS.some((t) =>
+    query.toLowerCase().includes(t),
+  );
   return raw
     .map((r, i) => {
       const url = r.url ?? r.metadata?.sourceURL ?? "";
@@ -136,6 +165,20 @@ function normalizeResults(
       const description =
         (r.description ?? r.markdown ?? "").toString().slice(0, 800).trim();
       if (!title && !description) return null;
+      const haystack = `${title} ${description}`.toLowerCase();
+      // Relevance: en az bir anlamlı token başlık+açıklamada geçmeli;
+      // birden fazla token varsa çoğunluğu tutmalı.
+      if (qTokens.length > 0) {
+        const hits = qTokens.filter((t) => haystack.includes(t)).length;
+        const needed = qTokens.length <= 2 ? qTokens.length : Math.ceil(qTokens.length * 0.6);
+        if (hits < needed) return null;
+      }
+      // Aksesuar filtresi: kullanıcı "kılıf" gibi aksesuar aramıyorsa
+      // başlıkta aksesuar geçen ilanları ele.
+      if (!queryHasAccessory) {
+        const titleLower = title.toLowerCase();
+        if (ACCESSORY_TERMS.some((t) => titleLower.includes(t))) return null;
+      }
       const priceTL = extractPriceTL(title, description, r.markdown);
       const city = extractCity(title, description);
       const image =
@@ -222,7 +265,7 @@ async function searchOneSource(
   }
 
   // Fiyatlı ilanları öne al ki limit dolarken fiyatsızlar fiyatlıları dışarı atmasın.
-  const normalized = normalizeResults(source, deduped);
+  const normalized = normalizeResults(source, deduped, query);
   normalized.sort((a, b) => {
     const ap = a.priceTL !== null ? 0 : 1;
     const bp = b.priceTL !== null ? 0 : 1;
