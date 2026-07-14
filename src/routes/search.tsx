@@ -79,7 +79,7 @@ function SearchPage() {
     staleTime: 60_000,
     queryFn: () =>
       searchFn({
-        data: { query, sources, limitPerSource: 50 },
+        data: { query, sources, limitPerSource: 100 },
       }),
   });
 
