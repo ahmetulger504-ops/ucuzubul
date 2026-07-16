@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { searchMarketplaces } from "@/lib/marketplace-search.functions";
 import { useExclusionKeywords } from "@/lib/use-exclusion-keywords";
 import { SearchAutocomplete } from "@/components/search-autocomplete";
@@ -82,6 +82,11 @@ function SearchPage() {
   const [exclusionInput, setExclusionInput] = useState("");
   const [headerQ, setHeaderQ] = useState(query);
   const { push: pushHistory } = useSearchHistory();
+
+  useEffect(() => {
+    if (query.length >= 2) pushHistory(query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   const searchFn = useServerFn(searchMarketplaces);
 
