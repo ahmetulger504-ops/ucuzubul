@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { SearchAutocomplete } from "@/components/search-autocomplete";
+import { useSearchHistory } from "@/lib/use-search-history";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -10,10 +11,12 @@ export const Route = createFileRoute("/")({
 function Index() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const { push: pushHistory } = useSearchHistory();
 
   const submit = (val: string) => {
     const query = val.trim();
     if (query.length < 2) return;
+    pushHistory(query);
     navigate({
       to: "/search",
       search: {

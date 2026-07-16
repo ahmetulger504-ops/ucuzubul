@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { searchMarketplaces } from "@/lib/marketplace-search.functions";
 import { useExclusionKeywords } from "@/lib/use-exclusion-keywords";
 import { SearchAutocomplete } from "@/components/search-autocomplete";
+import { useSearchHistory } from "@/lib/use-search-history";
 import {
   SOURCE_LABEL,
   type Listing,
@@ -80,6 +81,12 @@ function SearchPage() {
   } = useExclusionKeywords();
   const [exclusionInput, setExclusionInput] = useState("");
   const [headerQ, setHeaderQ] = useState(query);
+  const { push: pushHistory } = useSearchHistory();
+
+  useEffect(() => {
+    if (query.length >= 2) pushHistory(query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   const searchFn = useServerFn(searchMarketplaces);
 
@@ -185,7 +192,10 @@ function SearchPage() {
             onSubmit={(e) => {
               e.preventDefault();
               const val = headerQ.trim();
-              if (val.length >= 2) updateSearch({ q: val });
+              if (val.length >= 2) {
+                pushHistory(val);
+                updateSearch({ q: val });
+              }
             }}
             className="ml-auto flex flex-1 max-w-xl items-center gap-1 rounded-xl border border-border bg-background pr-1"
           >
@@ -194,7 +204,10 @@ function SearchPage() {
               onChange={setHeaderQ}
               onSubmit={(v) => {
                 const val = v.trim();
-                if (val.length >= 2) updateSearch({ q: val });
+                if (val.length >= 2) {
+                  pushHistory(val);
+                  updateSearch({ q: val });
+                }
               }}
               placeholder="Ürün ara..."
               containerClassName="flex-1"
