@@ -187,7 +187,10 @@ function SearchPage() {
             onSubmit={(e) => {
               e.preventDefault();
               const val = headerQ.trim();
-              if (val.length >= 2) updateSearch({ q: val });
+              if (val.length >= 2) {
+                pushHistory(val);
+                updateSearch({ q: val });
+              }
             }}
             className="ml-auto flex flex-1 max-w-xl items-center gap-1 rounded-xl border border-border bg-background pr-1"
           >
@@ -196,7 +199,10 @@ function SearchPage() {
               onChange={setHeaderQ}
               onSubmit={(v) => {
                 const val = v.trim();
-                if (val.length >= 2) updateSearch({ q: val });
+                if (val.length >= 2) {
+                  pushHistory(val);
+                  updateSearch({ q: val });
+                }
               }}
               placeholder="Ürün ara..."
               containerClassName="flex-1"
