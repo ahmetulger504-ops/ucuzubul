@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { searchMarketplaces } from "@/lib/marketplace-search.functions";
 import { useExclusionKeywords } from "@/lib/use-exclusion-keywords";
 import { SearchAutocomplete } from "@/components/search-autocomplete";
+import { useSearchHistory } from "@/lib/use-search-history";
 import {
   SOURCE_LABEL,
   type Listing,
