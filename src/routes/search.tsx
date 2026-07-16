@@ -81,6 +81,7 @@ function SearchPage() {
   } = useExclusionKeywords();
   const [exclusionInput, setExclusionInput] = useState("");
   const [headerQ, setHeaderQ] = useState(query);
+  const { push: pushHistory } = useSearchHistory();
 
   const searchFn = useServerFn(searchMarketplaces);
 
