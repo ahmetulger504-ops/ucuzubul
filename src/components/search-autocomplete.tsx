@@ -5,6 +5,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { useSearchHistory } from "@/lib/use-search-history";
 
 type Props = {
   value: string;
@@ -41,6 +42,8 @@ export function SearchAutocomplete({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
+  const { history, push: pushHistory, remove: removeHistory, clear: clearHistory } =
+    useSearchHistory();
 
   // debounce + fetch
   useEffect(() => {
@@ -75,14 +78,18 @@ export function SearchAutocomplete({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
+  const trimmed = value.trim();
+  const showingHistory = trimmed.length < 2 && history.length > 0;
+  const items = showingHistory ? history : suggestions;
   const visible = useMemo(
-    () => open && suggestions.length > 0 && value.trim().length >= 2,
-    [open, suggestions, value],
+    () => open && items.length > 0,
+    [open, items],
   );
 
   const choose = (s: string) => {
     onChange(s);
     setOpen(false);
+    pushHistory(s);
     onSubmit(s);
   };
 
@@ -97,7 +104,10 @@ export function SearchAutocomplete({
     } else if (e.key === "Enter") {
       if (active >= 0) {
         e.preventDefault();
-        choose(suggestions[active]);
+        choose(items[active]);
+      } else if (trimmed.length >= 2) {
+        // Formun submit handler'ı yakalar — sadece geçmişe yaz.
+        pushHistory(trimmed);
       }
     } else if (e.key === "Escape") {
       setOpen(false);
@@ -124,28 +134,63 @@ export function SearchAutocomplete({
         className={inputClassName}
       />
       {visible && (
-        <ul
-          role="listbox"
-          className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-xl border border-border bg-card py-1 shadow-lg"
-        >
-          {suggestions.map((s, i) => (
-            <li
-              key={s}
-              role="option"
-              aria-selected={i === active}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                choose(s);
-              }}
-              onMouseEnter={() => setActive(i)}
-              className={`cursor-pointer px-4 py-2 text-left text-sm ${
-                i === active ? "bg-muted" : "hover:bg-muted"
-              }`}
-            >
-              {s}
-            </li>
-          ))}
-        </ul>
+        <div className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+          {showingHistory && (
+            <div className="flex items-center justify-between px-3 py-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+              <span>Son aramalar</span>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  clearHistory();
+                }}
+                className="text-[11px] normal-case tracking-normal hover:text-foreground"
+              >
+                Temizle
+              </button>
+            </div>
+          )}
+          <ul role="listbox" className="max-h-72 overflow-auto py-1">
+            {items.map((s, i) => (
+              <li
+                key={s}
+                role="option"
+                aria-selected={i === active}
+                onMouseEnter={() => setActive(i)}
+                className={`group flex items-center gap-2 px-3 text-left text-sm ${
+                  i === active ? "bg-muted" : "hover:bg-muted"
+                }`}
+              >
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    choose(s);
+                  }}
+                  className="flex-1 truncate py-2 text-left"
+                >
+                  {showingHistory && (
+                    <span className="mr-2 text-muted-foreground">↻</span>
+                  )}
+                  {s}
+                </button>
+                {showingHistory && (
+                  <button
+                    type="button"
+                    aria-label={`${s} kaydını sil`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      removeHistory(s);
+                    }}
+                    className="rounded p-1 text-muted-foreground opacity-60 hover:bg-background hover:text-foreground hover:opacity-100"
+                  >
+                    ✕
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
