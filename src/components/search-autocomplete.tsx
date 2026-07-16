@@ -20,12 +20,68 @@ type Props = {
 
 // Google'ın Firefox suggest endpoint'i — CORS açık, format:
 // [query, [suggestions], ...]
+// Basit LRU + TTL önbellek — tekrar eden sorgular ağa çıkmasın.
+const CACHE_TTL_MS = 10 * 60 * 1000; // 10 dk
+const CACHE_MAX = 200;
+type CacheEntry = { at: number; list: string[] };
+const cache = new Map<string, CacheEntry>();
+const inflight = new Map<string, Promise<string[]>>();
+
+function cacheKey(q: string) {
+  return q.toLowerCase().trim();
+}
+
+function readCache(key: string): string[] | null {
+  const hit = cache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > CACHE_TTL_MS) {
+    cache.delete(key);
+    return null;
+  }
+  // LRU: son kullanılanı sona taşı
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit.list;
+}
+
+function writeCache(key: string, list: string[]) {
+  cache.set(key, { at: Date.now(), list });
+  if (cache.size > CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest) cache.delete(oldest);
+  }
+}
+
 async function fetchSuggestions(q: string, signal: AbortSignal): Promise<string[]> {
+  const key = cacheKey(q);
+  const cached = readCache(key);
+  if (cached) return cached;
+
+  // Aynı sorgu uçuşta ise mevcut Promise'i paylaş.
+  const existing = inflight.get(key);
+  if (existing) return existing;
+
   const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=tr&gl=tr&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, { signal });
-  if (!res.ok) return [];
-  const data = (await res.json()) as [string, string[]];
-  return Array.isArray(data?.[1]) ? data[1].slice(0, 8) : [];
+  const p = (async () => {
+    try {
+      // Not: signal'ı paylaşımlı istekte kullanmıyoruz; abort yalnızca
+      // tüketici tarafında sonucu yok sayar.
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = (await res.json()) as [string, string[]];
+      const list = Array.isArray(data?.[1]) ? data[1].slice(0, 8) : [];
+      writeCache(key, list);
+      return list;
+    } catch {
+      return [];
+    } finally {
+      inflight.delete(key);
+    }
+  })();
+  inflight.set(key, p);
+  const list = await p;
+  if (signal.aborted) return [];
+  return list;
 }
 
 export function SearchAutocomplete({
@@ -52,14 +108,22 @@ export function SearchAutocomplete({
       setSuggestions([]);
       return;
     }
+    // Önbellekte varsa anında göster, debounce'u atla.
+    const cached = readCache(cacheKey(q));
+    if (cached) {
+      setSuggestions(cached);
+      setActive(-1);
+      return;
+    }
     const ctrl = new AbortController();
     const t = window.setTimeout(async () => {
       try {
         const list = await fetchSuggestions(q, ctrl.signal);
+        if (ctrl.signal.aborted) return;
         setSuggestions(list);
         setActive(-1);
       } catch {
-        // sessizce yoksay (offline / CORS hatası)
+        // sessizce yoksay
       }
     }, 150);
     return () => {
