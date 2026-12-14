@@ -77,6 +77,7 @@ export interface ProductMatchResult {
   matchScore: number;
   matchedTokens: string[];
   variantMismatch: boolean;
+  mismatchReasons?: string[];
   rejectedReason: string | null;
 }
 
@@ -107,7 +108,12 @@ export interface Listing {
   trust: TrustMetadata;
   fetchedAt: string;
   /** Retrieval provenance; never implies verified inventory or seller identity. */
-  evidence?: { provider: string; inputType: "search_result" | "provider_scrape" | "provided_text"; publishedTime?: string | null; inventoryVerified: false };
+  evidence?: {
+    provider: string;
+    inputType: "search_result" | "provider_scrape" | "provided_text";
+    publishedTime?: string | null;
+    inventoryVerified: false;
+  };
 }
 
 export interface SourceTelemetry {
@@ -116,6 +122,7 @@ export interface SourceTelemetry {
   escalated: boolean;
   rawCount: number;
   filteredCount: number;
+  duplicatesRemoved?: number;
   durationMs: number;
 }
 

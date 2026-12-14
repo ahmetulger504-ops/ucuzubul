@@ -61,7 +61,10 @@ export class JsonFileTrackerStore implements TrackerStore {
       return parsed as WatchedItem[];
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw new UcuzuBulError("INTERNAL_ERROR", "Tracker data could not be read; refusing to overwrite it.");
+      throw new UcuzuBulError(
+        "INTERNAL_ERROR",
+        "Tracker data could not be read; refusing to overwrite it.",
+      );
     }
   }
 
@@ -72,9 +75,15 @@ export class JsonFileTrackerStore implements TrackerStore {
     const { randomUUID } = await import("node:crypto");
     const temporary = `${this.filePath}.${randomUUID()}.tmp`;
     try {
-      await fs.writeFile(temporary, JSON.stringify(items, null, 2), { encoding: "utf-8", mode: 0o600, flag: "wx" });
+      await fs.writeFile(temporary, JSON.stringify(items, null, 2), {
+        encoding: "utf-8",
+        mode: 0o600,
+        flag: "wx",
+      });
       await fs.rename(temporary, this.filePath);
-    } finally { await fs.rm(temporary, { force: true }); }
+    } finally {
+      await fs.rm(temporary, { force: true });
+    }
   }
 }
 
@@ -131,10 +140,13 @@ export class PriceTracker {
       const now = new Date().toISOString();
       const sources = input.sources?.length ? input.sources : [...ALL_MARKETPLACE_SOURCES];
 
-      const idx = items.findIndex((item) => item.id === id || (
-        item.query.trim().toLocaleLowerCase("tr-TR") === query.toLocaleLowerCase("tr-TR") &&
-        (item.city ?? "").trim().toLocaleLowerCase("tr-TR") === (input.city ?? "").trim().toLocaleLowerCase("tr-TR")
-      ));
+      const idx = items.findIndex(
+        (item) =>
+          item.id === id ||
+          (item.query.trim().toLocaleLowerCase("tr-TR") === query.toLocaleLowerCase("tr-TR") &&
+            (item.city ?? "").trim().toLocaleLowerCase("tr-TR") ===
+              (input.city ?? "").trim().toLocaleLowerCase("tr-TR")),
+      );
       if (idx >= 0) {
         items[idx] = {
           ...items[idx],
@@ -207,59 +219,62 @@ export class PriceTracker {
         sources: watch.sources,
         limitPerSource: 20,
         useCache: false,
-    });
+      });
 
-    if (searchRes.status === "unavailable" || searchRes.status === "partial") {
-      throw new UcuzuBulError("UPSTREAM_UNAVAILABLE", "Incomplete provider results; no price snapshot recorded.");
-    }
-    let listings = searchRes.results.flatMap((r) => r.listings);
-    if (watch.city) {
-      const cityLower = watch.city.toLowerCase();
-      listings = listings.filter((l) => (l.city ?? "").toLowerCase().includes(cityLower));
-    }
+      if (searchRes.status === "unavailable" || searchRes.status === "partial") {
+        throw new UcuzuBulError(
+          "UPSTREAM_UNAVAILABLE",
+          "Incomplete provider results; no price snapshot recorded.",
+        );
+      }
+      let listings = searchRes.results.flatMap((r) => r.listings);
+      if (watch.city) {
+        const cityLower = watch.city.toLowerCase();
+        listings = listings.filter((l) => (l.city ?? "").toLowerCase().includes(cityLower));
+      }
 
-    const cleanPriced = listings
-      .filter(
-        (l) => l.priceTL !== null && !l.hasDefect && l.availabilityStatus !== "sold_or_inactive",
-      )
-      .sort((a, b) => (a.priceTL as number) - (b.priceTL as number));
+      const cleanPriced = listings
+        .filter(
+          (l) => l.priceTL !== null && !l.hasDefect && l.availabilityStatus !== "sold_or_inactive",
+        )
+        .sort((a, b) => (a.priceTL as number) - (b.priceTL as number));
 
-    const market = estimateMarketValue(listings, { query: watch.query });
-    const best = cleanPriced[0] ?? null;
-    const prev = watch.snapshots[watch.snapshots.length - 1] ?? null;
+      const market = estimateMarketValue(listings, { query: watch.query });
+      const best = cleanPriced[0] ?? null;
+      const prev = watch.snapshots[watch.snapshots.length - 1] ?? null;
 
-    const snapshot: PriceSnapshot = {
-      recordedAt: new Date().toISOString(),
-      lowestCleanTL: best?.priceTL ?? null,
-      medianCleanTL: market.medianTL,
-      cleanSampleSize: market.sampleSize,
-      bestUrl: best?.canonicalUrl ?? null,
-      bestSource: best?.source ?? null,
-    };
+      const snapshot: PriceSnapshot = {
+        recordedAt: new Date().toISOString(),
+        lowestCleanTL: best?.priceTL ?? null,
+        medianCleanTL: market.medianTL,
+        cleanSampleSize: market.sampleSize,
+        bestUrl: best?.canonicalUrl ?? null,
+        bestSource: best?.source ?? null,
+      };
 
-    const priceDeltaTL =
-      prev?.lowestCleanTL !== null &&
-      prev?.lowestCleanTL !== undefined &&
-      snapshot.lowestCleanTL !== null
-        ? snapshot.lowestCleanTL - prev.lowestCleanTL
-        : null;
+      const priceDeltaTL =
+        prev?.lowestCleanTL !== null &&
+        prev?.lowestCleanTL !== undefined &&
+        snapshot.lowestCleanTL !== null
+          ? snapshot.lowestCleanTL - prev.lowestCleanTL
+          : null;
 
-    const targetAlertTriggered =
-      watch.targetPriceTL !== null &&
-      snapshot.lowestCleanTL !== null &&
-      snapshot.lowestCleanTL <= watch.targetPriceTL;
+      const targetAlertTriggered =
+        watch.targetPriceTL !== null &&
+        snapshot.lowestCleanTL !== null &&
+        snapshot.lowestCleanTL <= watch.targetPriceTL;
 
-    watch.snapshots = [...watch.snapshots.slice(-49), snapshot];
-    watch.updatedAt = snapshot.recordedAt;
-    items[idx] = watch;
-    await this.store.saveAll(items);
+      watch.snapshots = [...watch.snapshots.slice(-49), snapshot];
+      watch.updatedAt = snapshot.recordedAt;
+      items[idx] = watch;
+      await this.store.saveAll(items);
 
-    return {
-      watch,
-      latestSnapshot: snapshot,
-      priceDeltaTL,
-      targetAlertTriggered,
-    };
+      return {
+        watch,
+        latestSnapshot: snapshot,
+        priceDeltaTL,
+        targetAlertTriggered,
+      };
     });
   }
 }

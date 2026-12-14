@@ -49,8 +49,19 @@ export function estimateMarketValue(
 
   const seen = new Set<string>();
   const eligible = listings.filter((l) => {
-    if (l.priceTL === null || !Number.isFinite(l.priceTL) || l.priceTL <= 0 || l.priceConfidence < 0.5) return false;
-    if (l.freshnessStatus === "stale" || l.freshnessStatus === "unavailable" || l.availabilityStatus === "reserved") return false;
+    if (
+      l.priceTL === null ||
+      !Number.isFinite(l.priceTL) ||
+      l.priceTL <= 0 ||
+      l.priceConfidence < 0.5
+    )
+      return false;
+    if (
+      l.freshnessStatus === "stale" ||
+      l.freshnessStatus === "unavailable" ||
+      l.availabilityStatus === "reserved"
+    )
+      return false;
     if (
       l.availabilityStatus === "sold_or_inactive" ||
       l.availabilityStatus === "non_listing_page"
@@ -60,7 +71,8 @@ export function estimateMarketValue(
     if (!includeDefective && (l.defectSeverity === "critical" || l.defectSeverity === "major")) {
       return false;
     }
-    const key = l.canonicalUrl && /^https:\/\/[^/]+\/[^/?#]/.test(l.canonicalUrl) ? l.canonicalUrl : l.id;
+    const key =
+      l.canonicalUrl && /^https:\/\/[^/]+\/[^/?#]/.test(l.canonicalUrl) ? l.canonicalUrl : l.id;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

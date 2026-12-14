@@ -70,7 +70,12 @@ export function sanitizeExternalUrl(
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return null;
   }
-  if (parsed.username || parsed.password || parsed.port || (allowedDomains?.length && parsed.protocol !== "https:")) {
+  if (
+    parsed.username ||
+    parsed.password ||
+    parsed.port ||
+    (allowedDomains?.length && parsed.protocol !== "https:")
+  ) {
     return null;
   }
   if (isPrivateOrReservedHost(parsed.hostname)) {

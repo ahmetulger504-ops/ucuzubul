@@ -170,12 +170,16 @@ describe("Product matching & freshness validation", () => {
     );
     expect(live403.status).toBe("unknown");
 
-    const redirected = await verifyLiveAvailability("https://dolap.com/urun/test-123", ["dolap.com"], {
-      fetchFn: async (_url, init) => {
-        expect(init?.redirect).toBe("manual");
-        return new Response(null, { status: 302, headers: { location: "https://example.com/" } });
+    const redirected = await verifyLiveAvailability(
+      "https://dolap.com/urun/test-123",
+      ["dolap.com"],
+      {
+        fetchFn: async (_url, init) => {
+          expect(init?.redirect).toBe("manual");
+          return new Response(null, { status: 302, headers: { location: "https://example.com/" } });
+        },
       },
-    });
+    );
     expect(redirected.status).toBe("unknown");
   });
 });

@@ -122,7 +122,8 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
   const cleanDesc = sanitizeUntrustedText(input.description, 1200);
   const domain = SOURCE_DOMAIN[input.source];
   const safeUrl = sanitizeExternalUrl(input.url, [domain]);
-  if (input.url && !safeUrl) throw new UcuzuBulError("BLOCKED_URL", "Listing URL does not match its marketplace.");
+  if (input.url && !safeUrl)
+    throw new UcuzuBulError("BLOCKED_URL", "Listing URL does not match its marketplace.");
   const canonicalUrl = safeUrl ?? `https://${domain}/`;
   const price =
     input.priceTL !== undefined && input.priceTL !== null
@@ -146,7 +147,9 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
   );
 
   return {
-    id: input.id ?? deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
+    id:
+      input.id ??
+      deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
     source: input.source,
     title: cleanTitle.text || "(No title)",
     priceTL: price.priceTL,
@@ -217,7 +220,9 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
 
   const baseHeaders = (): Record<string, string> => ({
     "content-type": "application/json; charset=utf-8",
-    ...(corsOrigin && corsOrigin !== "*" ? { "access-control-allow-origin": corsOrigin, vary: "Origin" } : {}),
+    ...(corsOrigin && corsOrigin !== "*"
+      ? { "access-control-allow-origin": corsOrigin, vary: "Origin" }
+      : {}),
     "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
     "access-control-allow-headers": "Content-Type, Authorization",
     "x-content-type-options": "nosniff",

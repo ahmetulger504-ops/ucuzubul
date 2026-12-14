@@ -1,6 +1,6 @@
 {
   "name": "@ucuzubul/sdk",
-  "version": "0.1.0",
+  "version": "0.3.0-rc.1",
   "description": "Official TypeScript SDK for the UcuzuBul REST API",
   "private": false,
   "type": "module",

@@ -5,13 +5,13 @@ import { DEFECT_RULES, MINT_CONDITION_TERMS, WARNING_KEYWORDS } from "./defect-k
 const CLAUSE_BREAK_RE = /[.,;!?\n]/;
 
 const NEGATION_AFTER_RE =
-  /^\s*(?:da|de|veya|ya da)?\s*(?:kesinlikle\s+)?(?:yok|yoktur|bulunmamaktadır|bulunmuyor|bulunmaz|değil|degil|değildir|degildir|olmayan|olmaz|görmemiş|gormemis|görmedi|gormedi|değişmedi|degismedi|yapılmadı|yapilmadi|teşkil etmez|teskil etmez)\b/i;
+  /^\s*(?:da|de|veya|ya da)?\s*(?:kesinlikle\s+)?(?:yok|yoktur|bulunmamaktadır|bulunmuyor|bulunmaz|değil|degil|değildir|degildir|olmayan|olmaz|görmemiş|gormemis|görmedi|gormedi|değişmedi|degismedi|yapılmadı|yapilmadi|teşkil etmez|teskil etmez|free|none)\b/i;
 
 const NEGATION_BEFORE_RE =
-  /\b(?:hiçbir|hicbir|hiç|hic|kesinlikle|asla|herhangi bir|sıfır|sifir)\s+(?:\S+\s+){0,2}$/i;
+  /\b(?:hiçbir|hicbir|hiç|hic|kesinlikle|asla|herhangi bir|sıfır|sifir|no|without|never|zero|not|free of)\s+(?:\S+\s+){0,2}$/i;
 
 const PRIVATIVE_SUFFIX_RE =
-  /^(?:[ıiuü]?(?:s[ıiuü]z|s[ıiuü]zd[ıiuü]r|m[ae]m[ıiuü][şs]|m[ae]d[ıiuü]))/i;
+  /^(?:[ıiuü]?(?:s[ıiuü]z|s[ıiuü]zd[ıiuü]r|m[ae]m[ıiuü][şs]|m[ae]d[ıiuü])|-?free)/i;
 
 const SEVERITY_RANK: Record<DefectSeverity | "none", number> = {
   none: 0,
@@ -39,10 +39,10 @@ function findDefectMatch(haystack: string, term: string): { matched: boolean; ne
   const foldedTerm = foldTurkish(term);
   if (!foldedTerm) return { matched: false, negated: false };
 
-  // Match term at start boundary, allowing Turkish inflectional suffixes AFTER the stem
-  // (e.g. "kırığı", "arızası", "çizikler"), while rejecting privative suffixes (-sız/-siz/-suz/-süz).
+  // Match term at start boundary, allowing Turkish inflectional suffixes or English "-free"
+  // (e.g. "kırığı", "arızası", "scratch-free"), while rejecting privative suffixes.
   const re = new RegExp(
-    `(?<![\\p{L}\\p{N}])${escapeRegExp(foldedTerm)}([\\p{L}\\p{N}]{0,10})(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{L}\\p{N}])${escapeRegExp(foldedTerm)}(-free|[\\p{L}\\p{N}]{0,10})(?![\\p{L}\\p{N}])`,
     "gu",
   );
 
@@ -53,8 +53,17 @@ function findDefectMatch(haystack: string, term: string): { matched: boolean; ne
     const idx = match.index ?? 0;
     const suffix = match[1] ?? "";
 
-    // "çiziksiz", "arızasız", "eksiksiz", "hasarsız", "defosuz" => positive/negated, NOT a defect!
+    // "çiziksiz", "arızasız", "scratch-free", "defect-free" => positive/negated, NOT a defect!
     if (suffix && PRIVATIVE_SUFFIX_RE.test(suffix)) {
+      foundNegated = true;
+      continue;
+    }
+
+    // Avoid matching "-free" preceded by hyphen when regex captured without hyphen
+    if (
+      foldedHay[idx + match[0].length] === "-" &&
+      /^free\b/i.test(foldedHay.slice(idx + match[0].length + 1))
+    ) {
       foundNegated = true;
       continue;
     }

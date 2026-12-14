@@ -12,10 +12,12 @@ export class TokenBucketRateLimiter {
   private readonly buckets = new Map<string, Bucket>();
   private readonly capacity: number;
   private readonly refillPerSecond: number;
+  private readonly maxBuckets: number;
 
-  constructor(options?: { capacity?: number; refillPerSecond?: number }) {
+  constructor(options?: { capacity?: number; refillPerSecond?: number; maxBuckets?: number }) {
     this.capacity = Math.max(1, options?.capacity ?? 10);
     this.refillPerSecond = Math.max(0.1, options?.refillPerSecond ?? 3);
+    this.maxBuckets = Math.max(100, options?.maxBuckets ?? 5000);
   }
 
   private refill(bucket: Bucket, now: number): void {
@@ -30,6 +32,10 @@ export class TokenBucketRateLimiter {
       const now = Date.now();
       let bucket = this.buckets.get(key);
       if (!bucket) {
+        if (this.buckets.size >= this.maxBuckets) {
+          const oldest = this.buckets.keys().next().value;
+          if (oldest !== undefined) this.buckets.delete(oldest);
+        }
         bucket = { tokens: this.capacity, lastRefillAt: now };
         this.buckets.set(key, bucket);
       }

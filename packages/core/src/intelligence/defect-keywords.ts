@@ -8,7 +8,7 @@ export interface DefectRule {
 }
 
 export const DEFECT_RULES: readonly DefectRule[] = [
-  // Critical defects (non-functional, parts-only, counterfeit, lock/IMEI)
+  // Critical defects — Turkish
   { term: "çalışmıyor", severity: "critical" },
   { term: "arızalı", severity: "critical" },
   { term: "arıza", severity: "critical" },
@@ -29,7 +29,22 @@ export const DEFECT_RULES: readonly DefectRule[] = [
   { term: "replika", severity: "critical" },
   { term: "çakma", severity: "critical" },
 
-  // Major defects (repairs, screen/battery failures, structural damage)
+  // Critical defects — English
+  { term: "not working", severity: "critical" },
+  { term: "broken", severity: "critical" },
+  { term: "for parts", severity: "critical" },
+  { term: "parts only", severity: "critical" },
+  { term: "water damage", severity: "critical" },
+  { term: "liquid damage", severity: "critical" },
+  { term: "icloud locked", severity: "critical" },
+  { term: "mdm locked", severity: "critical" },
+  { term: "counterfeit", severity: "critical" },
+  { term: "fake", severity: "critical" },
+  { term: "replica", severity: "critical" },
+  { term: "no power", severity: "critical" },
+  { term: "bootloop", severity: "critical" },
+
+  // Major defects — Turkish
   { term: "çatlak", severity: "major" },
   { term: "sorunlu", severity: "major" },
   { term: "sorun var", severity: "major" },
@@ -61,7 +76,25 @@ export const DEFECT_RULES: readonly DefectRule[] = [
   { term: "eksik", severity: "major" },
   { term: "eksiği var", severity: "major" },
 
-  // Minor cosmetic defects
+  // Major defects — English
+  { term: "cracked", severity: "major" },
+  { term: "crack", severity: "major" },
+  { term: "damaged", severity: "major" },
+  { term: "damage", severity: "major" },
+  { term: "faulty", severity: "major" },
+  { term: "defective", severity: "major" },
+  { term: "defect", severity: "major" },
+  { term: "repaired", severity: "major" },
+  { term: "screen replaced", severity: "major" },
+  { term: "battery swollen", severity: "major" },
+  { term: "burn-in", severity: "major" },
+  { term: "dead pixel", severity: "major" },
+  { term: "missing parts", severity: "major" },
+  { term: "torn", severity: "major" },
+  { term: "ripped", severity: "major" },
+  { term: "bent", severity: "major" },
+
+  // Minor cosmetic defects — Turkish & English
   { term: "çizik", severity: "minor" },
   { term: "çizikli", severity: "minor" },
   { term: "lekeli", severity: "minor" },
@@ -73,9 +106,21 @@ export const DEFECT_RULES: readonly DefectRule[] = [
   { term: "göçük", severity: "minor" },
   { term: "kullanılmış hali belli", severity: "minor" },
   { term: "yıpranmış", severity: "minor" },
+  { term: "scratched", severity: "minor" },
+  { term: "scratches", severity: "minor" },
+  { term: "scratch", severity: "minor" },
+  { term: "scuff", severity: "minor" },
+  { term: "scuffed", severity: "minor" },
+  { term: "dented", severity: "minor" },
+  { term: "dent", severity: "minor" },
+  { term: "faded", severity: "minor" },
+  { term: "stained", severity: "minor" },
+  { term: "stain", severity: "minor" },
+  { term: "worn", severity: "minor" },
 ] as const;
 
 export const WARNING_KEYWORDS: readonly string[] = [
+  // Turkish
   "kutusuz",
   "aksesuarsız",
   "faturasız",
@@ -85,9 +130,18 @@ export const WARNING_KEYWORDS: readonly string[] = [
   "aksesuarları yok",
   "şarj aleti yok",
   "garantisi bitti",
+  // English
+  "no box",
+  "without box",
+  "no receipt",
+  "no invoice",
+  "no charger",
+  "no accessories",
+  "out of warranty",
 ] as const;
 
 export const MINT_CONDITION_TERMS: readonly string[] = [
+  // Turkish
   "sıfır ayarında",
   "sıfır gibi",
   "kusursuz",
@@ -103,4 +157,14 @@ export const MINT_CONDITION_TERMS: readonly string[] = [
   "değişensiz",
   "jelatinli",
   "açılmamış",
+  // English
+  "mint condition",
+  "mint",
+  "flawless",
+  "like new",
+  "brand new",
+  "sealed",
+  "unopened",
+  "scratch-free",
+  "defect-free",
 ] as const;

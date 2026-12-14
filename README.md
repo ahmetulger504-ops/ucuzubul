@@ -1,28 +1,28 @@
-# UcuzuBul — AI-Native Turkish Shopping Intelligence Engine
+# UcuzuBul — AI-Native Turkish Shopping Intelligence Engine (`v0.3.0-rc.1`)
 
 UcuzuBul is an open-source, AI-native shopping intelligence platform for Turkish second-hand marketplaces (**Sahibinden**, **Dolap**, **Letgo**, and **Gardrops**). It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **9-tool MCP server**, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
 
 ## Key Capabilities
 
-- **Cost-Optimized Search Engine (`@ucuzubul/core`)**: Replaces legacy 24-call search fan-outs with consolidated queries + adaptive fallback, bounded LRU+TTL caching, in-flight promise coalescing, token-bucket rate limiting, retries with jitter, timeouts, and circuit breaking.
-- **Turkish Secondhand NLP**:
+- **Cost-Optimized Search Engine (`@ucuzubul/core`)**: Replaces legacy 24-call search fan-outs with consolidated queries + adaptive fallback, bounded LRU+TTL caching, in-flight promise coalescing, token-bucket rate limiting, retries with jitter, timeouts, circuit breaking, and same-source repost deduplication.
+- **Bilingual (Turkish + English) Secondhand Intelligence**:
   - Locale-accurate Turkish normalization and 81-province extraction.
-  - Context-scored TRY price extraction (filtering out shipping, installments, and accessory mentions).
-  - Negation-aware defect detection (`çiziksiz`, `arızasız`, `tamir görmemiş` are not misflagged as defects) with severity levels and condition grades.
-  - Listing URL classification, sold/reserved detection, and age extraction.
-- **Shopping Intelligence & Trust**:
-  - IQR-outlier-filtered market value estimation (`estimateMarketValue`), 0–100 deal scoring (`calculateDealScore`), fraud/anomaly risk assessment (`assessListingRisk`), clean alternative finder (`findAlternatives`), and persistent price tracking (`PriceTracker`).
+  - Context-scored TRY price extraction (filtering shipping, installments, accessories, and symbolic/placeholder price disclaimers).
+  - Negation-aware Turkish and English defect detection (`çiziksiz`, `arızasız`, `tamir görmemiş`, `scratch-free`, `no cracks`, `never repaired`) with severity levels (`critical`, `major`, `minor`) and condition grades.
+  - Storage capacity (`128gb` vs `256gb`), chip (`M1` vs `M2`), and model-variant mismatch detection plus listing URL classification and age/sold detection.
+- **Market Analytics & Trust**:
+  - IQR-outlier-filtered market value estimation (`estimateMarketValue` with sample size and confidence), 0–100 deal scoring (`calculateDealScore`), fraud/anomaly risk assessment (`assessListingRisk`), clean alternative finder (`findAlternatives`), and persistent price tracking (`PriceTracker`).
   - Untrusted external content sanitization, prompt-injection neutralization, anti-SSRF URL validation, and credential redaction.
-- **Provider-Agnostic MCP Server (`@ucuzubul/mcp`)**: Supports both **stdio** and **Streamable HTTP** transports with 9 tools (`search_products`, `compare_prices`, `analyze_listing`, `detect_defects`, `estimate_market_value`, `calculate_deal_score`, `assess_listing_risk`, `find_alternatives`, `track_price`), resources, and prompts.
+- **Provider-Agnostic MCP Server (`@ucuzubul/mcp`)**: Supports **stdio** and **Streamable HTTP** transports with 9 tools (`search_products`, `compare_prices`, `analyze_listing`, `detect_defects`, `estimate_market_value`, `calculate_deal_score`, `assess_listing_risk`, `find_alternatives`, `track_price`), resources, and prompts.
 - **Developer Ecosystem**: REST API + OpenAPI 3.1 (`@ucuzubul/api`), TypeScript SDK (`@ucuzubul/sdk`), Python SDK (`packages/sdk-py`), Docker & Compose, deterministic benchmarks, CI/CD, and integration examples for Claude, Codex, ChatGPT, and Gemini.
 
 ## Quickstart
 
 ### 1. Prerequisites & Installation
 
-- Node.js 22.16+ (for optional `.env` loading)
+- Node.js 22.16+ (for `--env-file-if-exists`)
 - Python 3.10+ (optional, for the Python SDK)
-- A Firecrawl API key for live web marketplace searches (`FIRECRAWL_API_KEY`), or a permitted local catalog (`UCUZUBUL_CATALOG_FILE`)
+- Either a `FIRECRAWL_API_KEY` for live search, or an operator-authorized local catalog via `UCUZUBUL_CATALOG_FILE`
 
 ```bash
 npm install --legacy-peer-deps
@@ -30,7 +30,21 @@ npm run build:packages
 cp .env.example .env # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-### 2. Run the Preserved Web Application
+### 2. Reproducible Offline Quickstart (No Paid API Calls)
+
+Test the core engine, REST API, and Python SDK locally using the synthetic sample catalog:
+
+```bash
+# Node core quickstart
+node examples/quickstart.mjs
+
+# Or start the REST API backed by the sample catalog:
+UCUZUBUL_CATALOG_FILE=examples/catalog/sample-catalog.json npm run api:start
+# In another shell:
+python examples/quickstart.py
+```
+
+### 3. Run the Preserved Web Application
 
 ```bash
 npm run dev
@@ -38,22 +52,23 @@ npm run dev
 npm run build
 ```
 
-### 3. Run the MCP Server
+### 4. MCP Server Installation & Transport Modes
 
 ```bash
-# Stdio transport (Claude Desktop, Codex, Cursor, Gemini CLI)
+# Stdio transport (Claude Desktop, Claude Code, Codex, Cursor, Gemini CLI)
 npm run mcp:stdio
 
 # Streamable HTTP transport (http://127.0.0.1:3100/mcp)
 npm run mcp:http
 ```
 
-### 4. Run the REST API Server
+- **Claude Code**: `claude mcp add ucuzubul -- node /ABS/PATH/TO/ucuzubul/packages/mcp/dist/cli.js`
+- **Claude Desktop**: See [examples/claude/README.md](examples/claude/README.md)
+- **OpenAI Codex CLI**: See [examples/codex/README.md](examples/codex/README.md)
+- **Gemini CLI / SDK**: See [examples/gemini/README.md](examples/gemini/README.md)
+- **ChatGPT Actions / Remote MCP**: See [examples/chatgpt/openapi-actions-guide.md](examples/chatgpt/openapi-actions-guide.md)
 
-```bash
-npm run api:start
-# OpenAPI 3.1 spec: http://127.0.0.1:3001/openapi.json
-```
+> Note: When binding the MCP or REST HTTP server to a non-loopback host (`0.0.0.0`), `UCUZUBUL_MCP_TOKEN` / `UCUZUBUL_API_TOKEN` is required.
 
 ### 5. Use the TypeScript or Python SDK
 
@@ -83,42 +98,40 @@ result = client.search_products("iPhone 13", mode="safe", max_price_tl=25000)
 ### 6. Docker
 
 ```bash
+# Set UCUZUBUL_API_TOKEN and UCUZUBUL_MCP_TOKEN in .env first
 docker compose up --build
 ```
 
 ## Tests & Deterministic Benchmarks
 
 ```bash
-npm test                                              # Vitest core, MCP, REST API, TS SDK suites
-python -m unittest discover -s packages/sdk-py/tests  # Python SDK tests
+npm run build:packages                                # Compile all TypeScript workspace packages
 npm run typecheck                                     # Workspace + web app TypeScript check
+npm test                                              # Vitest core, MCP (stdio + HTTP), REST API, TS SDK suites
+npm run test:offline                                  # Dependency-free offline regression suite
+python -m unittest discover -s packages/sdk-py/tests  # Python SDK tests
 npm run benchmark                                     # Offline accuracy & throughput benchmark harness
 ```
 
-## Documentation
+## Documentation & Governance
 
+- [Changelog](CHANGELOG.md)
 - [Repository Audit](docs/AUDIT.md)
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [API & MCP Reference](docs/API.md)
-- [Integration Examples](examples/) (Claude, Codex, ChatGPT, Gemini)
+- [Authorized Catalog Format](docs/CATALOG.md)
+- [Release Checklist](docs/RELEASE-CHECKLIST.md)
+- [Integration Examples](examples/) (Claude, Codex, ChatGPT, Gemini, Quickstarts)
 - [Security Policy](SECURITY.md)
 - [Contributing Guide](CONTRIBUTING.md)
 
-## License
+## License & Dependencies
 
-[MIT](LICENSE)
+Licensed under the [MIT License](LICENSE). Runtime dependencies use permissive open-source licenses (MIT, Apache-2.0, ISC, BSD); `@mendable/firecrawl-js` is an optional live search backend and can be replaced cleanly with `CatalogSearchProvider` (`UCUZUBUL_CATALOG_FILE`) or any custom `SearchProvider`.
 
-## Deployment status
+## Deployment & Reliability Notes
 
-This is a local-development prototype. HTTP endpoints must not be exposed to the public internet until production authentication, tenant isolation, network-level SSRF controls, persistent multi-process storage, and end-to-end integration tests are completed. See [SECURITY.md](SECURITY.md). Price and availability estimates are not guarantees.
-
-## Reliability update — local release candidate
-
-- A hard per-search **provider invocation** budget (`maxApiCalls`, 0–32) is enforced across sources, including explicit retries. The default is two attempts per marketplace. It excludes optional HTTP availability probes, SDK-internal retries and scrape operations; it is **not** a billing-credit guarantee. Cache hits and coalesced requests are separately accounted for.
-- Search and comparison return `status` (`ok`, `partial`, `unavailable`). Check this status and per-source errors before recommending a product. An unavailable provider is not evidence of zero marketplace inventory.
-- Listings carry provenance where available. Seller text, asking prices, freshness signals and risk scores remain unverified. A reachable web page does not prove the item is in stock. `safe` mode means no detected defect, not a guarantee of safety. Confidence scores are uncalibrated heuristics.
-- A local authorized-catalog provider can be used without Firecrawl or an AI API key. Supply an actual data file you have permission to use; no sample is substituted for missing inventory. Set `UCUZUBUL_CATALOG_FILE` to its absolute path. See [catalog format](docs/CATALOG.md).
-- HTTP services reject unexpected browser origins; non-loopback binding requires a configured Bearer token. Each CLI uses a distinct default tracker file. Compose requires both tokens; it intentionally separates API and MCP tracking state. Use one process per tracker file; old tracker files are not automatically migrated.
-- `npm run test:offline` runs a small synthetic-fixture regression suite; it is not a live marketplace or MCP interoperability test.
-
-See [RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md) for the exact local acceptance checks and remaining blockers. Do not expose this prototype to public traffic before these checks and a production security review.
+- This is a local-development release candidate (`v0.3.0-rc.1`). HTTP endpoints must not be exposed directly to the public internet without TLS termination, production auth/tenant isolation, network egress filtering, and multi-process transactional storage.
+- A hard per-search **provider invocation** budget (`maxApiCalls`, 0–32) is enforced across sources, including explicit retries (excluding optional `HEAD` availability probes).
+- Search and comparison return `status` (`ok`, `partial`, `unavailable`). Always inspect `status` and `sourceErrors`; an unavailable provider is not evidence of zero marketplace inventory.
+- Listings carry provenance (`evidence`) and `trust` metadata. Seller text, asking prices, freshness signals, and risk scores are heuristics over untrusted external content and are not guarantees.

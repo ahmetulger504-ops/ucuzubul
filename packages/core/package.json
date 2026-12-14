@@ -1,6 +1,6 @@
 {
   "name": "@ucuzubul/core",
-  "version": "0.1.0",
+  "version": "0.3.0-rc.1",
   "description": "AI-native Turkish secondhand marketplace intelligence core engine",
   "private": false,
   "type": "module",

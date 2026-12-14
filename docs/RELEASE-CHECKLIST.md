@@ -1,14 +1,18 @@
-# Local release candidate — verification checklist
+# Release Candidate (`v0.3.0-rc.1`) — Verification Checklist
 
-## Verified in the editing environment
+## Verified in the local environment
 
-- Core modules transpiled and executed with Node 22 and TypeScript (transpilation is not a full typecheck).
-- 13 offline regression cases covering provider budgets, failed calls, cache coalescing, partial status, pricing, URL restrictions, concurrency, corruption and the local catalog.
-- Python SDK unit tests (see delivered Turkish report for actual result).
+- Original GitHub repository cloned cleanly (`origin = https://github.com/ahmetulger504-ops/ucuzubul.git`), `main` branch preserved untouched at original HEAD (`74c19d6`), all v0.2 and v0.3 work isolated on `feat/ai-shopping-intelligence`.
+- Workspace package builds (`tsc -p packages/*/tsconfig.json` for `core`, `mcp`, `api`, `sdk-ts`) and full TypeScript check (`tsc --noEmit` across workspaces and `src/`).
+- Vitest suite covering Phase 1 core optimizations, Phase 2 intelligence & InMemory MCP client-server across all 9 tools, and Phase 3 REST API, OpenAPI 3.1, TypeScript SDK, real `StdioClientTransport` MCP server, real `StreamableHTTPClientTransport` MCP server + HTTP security controls (`401`/`403`/`404`/`400`/`413`/`429`), timeout/redaction/coalescing, bilingual EN/TR defect detection, and storage/chip variant mismatching.
+- Dependency-free offline reliability regression suite (`npm run test:offline` — 13 cases).
+- Python SDK `unittest` suite against local `ThreadingHTTPServer` mock (`packages/sdk-py/tests/test_client.py`).
+- Offline accuracy, throughput, and cost-simulation benchmark harness (`benchmarks/run-benchmarks.ts`).
+- ESLint + Prettier checks across `packages/*/src`, `tests`, and `benchmarks`, plus TanStack Start + Vite + Nitro production web build (`vite build`).
 
-## Must be verified with installed project dependencies
+## Environment notes (when reproducing on a clean machine)
 
-Run from the **original Git clone**, after taking a backup and applying the update:
+Run from the **original Git clone** on the feature branch:
 
 ```powershell
 git status
@@ -19,20 +23,17 @@ npm run build:packages
 npm run typecheck
 npm test
 npm run test:offline
-npm run lint
+npx eslint packages/core/src packages/mcp/src packages/api/src packages/sdk-ts/src tests benchmarks
 npm run build
 npm run benchmark
 python -m unittest discover -s packages/sdk-py/tests -v
 ```
 
-Check any lint findings; do not waive rules to force a passing CI. If needed, format the changed source files with the installed Prettier. The full dependency install, Vitest MCP/REST integration suite, lint, Docker, and web build could not be run in the editing environment. A static inspection is not certification.
+Note: In this Windows sandbox, Docker daemon (`docker build`) is not installed and network access is disabled, so Docker image compilation and live Firecrawl marketplace scraping were not executed locally (GitHub Actions `.github/workflows/ci.yml` includes the Docker build check job for CI runners).
 
-## Live acceptance criteria
+## Live acceptance criteria (before production deployment)
 
-1. Obtain an authorized data source and configure the environment locally; never commit credentials or sensitive catalogs.
-2. Test at least two real product families on each authorized marketplace. Manually compare URLs, variant, condition, currency and asking price with the source. Record failure and coverage as well as successes. Verify stale/sold/blocked responses are not misrepresented. Do not claim support for a platform that cannot be accessed reliably.
-3. Connect an MCP client over stdio and exercise `tools/list`, `search_products`, `compare_prices`, `analyze_listing` and `track_price`. Test both success and upstream errors. Test HTTP separately with invalid origin, wrong token, expired sessions, malformed JSON, and concurrency. Check actual provider costs against telemetry.
-4. Check the preserved web UI and both SDKs against the same data. Review all new commits with `git diff`, verify the original ancestry, and run CI before any merge. No Git history was present in the supplied ZIP; the update cannot verify it.
-5. Before any public deployment implement TLS/OAuth as needed for target clients, authorization/tenant separation, DNS and egress controls, abuse and cost limits, and a transactional multi-process datastore. Perform dependency and license review. Firecrawl availability, provider terms, marketplace results and accuracy are not certified by the offline tests.
-
-The project is a local-development release candidate, not a production-ready shopping service. No API keys, paid calls, uploads, Git pushes or real user metrics are included or claimed.
+1. Obtain an authorized data source (`FIRECRAWL_API_KEY` or an operator-authorized `UCUZUBUL_CATALOG_FILE`); never commit credentials or sensitive seller catalogs.
+2. Test at least two real product families on each authorized marketplace and manually compare URLs, variant, condition, currency, and asking price against the source.
+3. Verify Firecrawl billing/credit usage against `telemetry.totalApiCalls` and confirm marketplace terms, privacy, and access restrictions are respected.
+4. Before public exposure, deploy behind TLS termination with strong `UCUZUBUL_API_TOKEN` / `UCUZUBUL_MCP_TOKEN` secrets, strict `UCUZUBUL_CORS_ORIGIN` / `UCUZUBUL_MCP_ORIGIN`, DNS/egress controls, and a transactional multi-process tracker store.

@@ -11,6 +11,9 @@ const SPEC_UNIT_RE = /^\s*(gb|tb|mb|mah|hz|rpm|devir|watt|w|km|mp|adet|gun|ay|yi
 
 const ACCESSORY_NEAR_RE = /\b(kilif|koruyucu|cam|kablo|adaptor|sarj|kutu|hediye)\b/i;
 
+const PLACEHOLDER_PRICE_RE =
+  /\b(temsili\s+fiyat|fiyat\s+temsili|sembolik\s+fiyat|sembolik|teklif\s+usulu|teklif\s+aliniz|pazarlik\s+icin\s+yazildi|symbolic\s+price|make\s+an\s+offer)\b/i;
+
 const PRICE_LABEL_RE = /\b(fiyat[ıi]?|satilik|satis|bedel|ucret[ıi]?)\s*[:=-]?\s*$/i;
 
 interface Segment {
@@ -185,7 +188,12 @@ export function extractPriceTLDetailed(input: {
   });
 
   const best = list[0];
-  const confidence = Number(Math.min(0.98, Math.max(0.35, best.score / 100)).toFixed(2));
+  const combinedFolded = foldTurkish(`${input.title ?? ""} ${input.description ?? ""}`);
+  const isPlaceholder = PLACEHOLDER_PRICE_RE.test(combinedFolded);
+  const rawConfidence = Math.min(0.98, Math.max(0.35, best.score / 100));
+  const confidence = Number(
+    (isPlaceholder ? Math.min(rawConfidence, 0.35) : rawConfidence).toFixed(2),
+  );
   return {
     priceTL: best.valueTL,
     currency: "TRY",

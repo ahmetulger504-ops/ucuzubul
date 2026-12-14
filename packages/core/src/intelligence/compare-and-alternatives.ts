@@ -55,7 +55,9 @@ export function compareMarketplacePrices(response: SearchResponse): PriceCompari
 
     const prices = cleanPriced.map((l) => l.priceTL as number);
     const mid = Math.floor(prices.length / 2);
-    const median = prices.length ? (prices[mid] + prices[Math.floor((prices.length - 1) / 2)]) / 2 : null;
+    const median = prices.length
+      ? (prices[mid] + prices[Math.floor((prices.length - 1) / 2)]) / 2
+      : null;
 
     let cheapestSummary: SourcePriceSummary["cheapestListing"] = null;
     for (const candidate of cleanPriced) {

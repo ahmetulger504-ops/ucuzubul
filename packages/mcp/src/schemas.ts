@@ -28,7 +28,9 @@ export const SearchProductsInputSchema = {
   mode: z
     .enum(["safe", "all"])
     .default("safe")
-    .describe("'safe' excludes detected defects, not all fraud or condition risks; 'all' includes flagged listings"),
+    .describe(
+      "'safe' excludes detected defects, not all fraud or condition risks; 'all' includes flagged listings",
+    ),
   minPriceTL: z.number().min(0).optional().describe("Minimum price filter in TRY"),
   maxPriceTL: z.number().min(0).optional().describe("Maximum price filter in TRY"),
   city: z.string().trim().max(60).optional().describe("Optional Turkish province filter"),
@@ -43,7 +45,15 @@ export const SearchProductsInputSchema = {
     .boolean()
     .default(false)
     .describe("Perform live HTTP availability probe on top candidates"),
-  maxApiCalls: z.number().int().min(0).max(32).optional().describe("Maximum provider search attempts, including retries; excludes optional HTTP availability probes"),
+  maxApiCalls: z
+    .number()
+    .int()
+    .min(0)
+    .max(32)
+    .optional()
+    .describe(
+      "Maximum provider search attempts, including retries; excludes optional HTTP availability probes",
+    ),
   useCache: z.boolean().default(true).describe("Allow cached results within TTL"),
 };
 
@@ -51,7 +61,15 @@ export const ComparePricesInputSchema = {
   query: z.string().trim().min(2).max(120).describe("Product query to compare across marketplaces"),
   sources: z.array(MarketplaceSourceSchema).min(1).max(4).optional(),
   limitPerSource: z.number().int().min(3).max(40).default(15),
-  maxApiCalls: z.number().int().min(0).max(32).optional().describe("Maximum provider search attempts, including retries; excludes optional HTTP availability probes"),
+  maxApiCalls: z
+    .number()
+    .int()
+    .min(0)
+    .max(32)
+    .optional()
+    .describe(
+      "Maximum provider search attempts, including retries; excludes optional HTTP availability probes",
+    ),
   useCache: z.boolean().default(true),
 };
 

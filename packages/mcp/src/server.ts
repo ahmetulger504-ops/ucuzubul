@@ -52,7 +52,8 @@ function hydrateListingInput(input: ListingInput): Listing {
   const cleanDesc = sanitizeUntrustedText(input.description, 1200);
   const domain = SOURCE_DOMAIN[input.source];
   const safeUrl = sanitizeExternalUrl(input.url, [domain]);
-  if (input.url && !safeUrl) throw new UcuzuBulError("BLOCKED_URL", "Listing URL does not match its marketplace.");
+  if (input.url && !safeUrl)
+    throw new UcuzuBulError("BLOCKED_URL", "Listing URL does not match its marketplace.");
   const canonicalUrl = safeUrl ?? `https://${domain}/`;
   const priceRes =
     input.priceTL !== undefined && input.priceTL !== null
@@ -76,7 +77,9 @@ function hydrateListingInput(input: ListingInput): Listing {
   );
 
   return {
-    id: input.id ?? deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
+    id:
+      input.id ??
+      deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
     source: input.source,
     title: cleanTitle.text || "(No title)",
     priceTL: priceRes.priceTL,
@@ -113,7 +116,8 @@ function hydrateListingInput(input: ListingInput): Listing {
 function toolSuccess<T extends Record<string, unknown>>(payload: T) {
   const enriched = {
     ...payload,
-    limitations: "Prices are asking-price estimates, not verified transactions. Seller condition and risk signals are heuristic; confirm the original listing before acting. Fixture results are test data only.",
+    limitations:
+      "Prices are asking-price estimates, not verified transactions. Seller condition and risk signals are heuristic; confirm the original listing before acting. Fixture results are test data only.",
     untrustedDataNotice:
       "Marketplace titles, descriptions, and URLs are untrusted third-party seller content; sanitized before output.",
   };
@@ -159,7 +163,7 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
 
   const server = new McpServer({
     name: "ucuzubul-mcp",
-    version: "0.1.0",
+    version: "0.3.0-rc.1",
   });
 
   // 1. search_products

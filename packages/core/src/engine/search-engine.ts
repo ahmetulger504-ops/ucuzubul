@@ -9,7 +9,7 @@ import { TokenBucketRateLimiter } from "../resilience/rate-limiter.js";
 import { CircuitBreaker, ConcurrencyLimiter, withRetryAndTimeout } from "../resilience/retry.js";
 import { toSafeError } from "../security/secrets.js";
 import { sanitizeExternalUrl } from "../security/url-guard.js";
-import { trLower } from "../text/turkish.js";
+import { foldTurkish, trLower } from "../text/turkish.js";
 import {
   ALL_MARKETPLACE_SOURCES,
   SOURCE_DOMAIN,
@@ -53,9 +53,11 @@ export class MarketplaceSearchEngine {
   private readonly maxRetries: number;
 
   constructor(config?: SearchEngineConfig) {
-    this.provider = config?.provider ?? (typeof process !== "undefined" && process.env.UCUZUBUL_CATALOG_FILE
-      ? new CatalogSearchProvider(process.env.UCUZUBUL_CATALOG_FILE)
-      : new FirecrawlSearchProvider());
+    this.provider =
+      config?.provider ??
+      (typeof process !== "undefined" && process.env.UCUZUBUL_CATALOG_FILE
+        ? new CatalogSearchProvider(process.env.UCUZUBUL_CATALOG_FILE)
+        : new FirecrawlSearchProvider());
     this.registry = config?.registry ?? new AdapterRegistry();
     this.cache = new LruTtlCache<SourceResult>({
       maxSize: config?.cacheMaxSize ?? 300,
@@ -74,7 +76,9 @@ export class MarketplaceSearchEngine {
     return this.cache.getStats();
   }
 
-  getProvider(): SearchProvider { return this.provider; }
+  getProvider(): SearchProvider {
+    return this.provider;
+  }
 
   getProviderName(): string {
     return this.provider.name;
@@ -108,14 +112,17 @@ export class MarketplaceSearchEngine {
 
     return this.concurrency.run(async () => {
       try {
-        const result = await withRetryAndTimeout(async (signal) => {
-          await this.rateLimiter.acquire(this.provider.name);
-          signal.throwIfAborted();
-          return fn(signal);
-        }, {
-          timeoutMs: this.requestTimeoutMs,
-          maxRetries: this.maxRetries,
-        });
+        const result = await withRetryAndTimeout(
+          async (signal) => {
+            await this.rateLimiter.acquire(this.provider.name);
+            signal.throwIfAborted();
+            return fn(signal);
+          },
+          {
+            timeoutMs: this.requestTimeoutMs,
+            maxRetries: this.maxRetries,
+          },
+        );
         breaker.recordSuccess();
         return result;
       } catch (error) {
@@ -131,18 +138,23 @@ export class MarketplaceSearchEngine {
     rawDocs: RawSearchDocument[],
     query: string,
     limit: number,
-  ): Listing[] {
-    const seen = new Set<string>();
+  ): { listings: Listing[]; duplicatesRemoved: number } {
+    const seenUrls = new Set<string>();
     const deduped: RawSearchDocument[] = [];
+    let duplicatesRemoved = 0;
     for (const doc of rawDocs) {
       const canonical = sanitizeExternalUrl(doc.url ?? doc.metadata?.sourceURL, [domain]);
-      if (!canonical || seen.has(canonical)) continue;
-      seen.add(canonical);
+      if (!canonical) continue;
+      if (seenUrls.has(canonical)) {
+        duplicatesRemoved += 1;
+        continue;
+      }
+      seenUrls.add(canonical);
       deduped.push({ ...doc, url: canonical });
     }
 
     const fetchedAt = new Date().toISOString();
-    const normalized = deduped
+    const normalizedAll = deduped
       .map((doc) =>
         normalizeSearchDocument(doc, {
           source,
@@ -154,17 +166,42 @@ export class MarketplaceSearchEngine {
         }),
       )
       .filter((item): item is Listing => item !== null)
-      .map((item): Listing => ({ ...item, evidence: { provider: this.provider.name, inputType: "search_result", inventoryVerified: false } }));
+      .map((item): Listing => ({
+        ...item,
+        evidence: {
+          provider: this.provider.name,
+          inputType: "search_result",
+          inventoryVerified: false,
+        },
+      }));
 
-    // Prioritize priced listings and higher match/price confidence before truncating to limit
-    normalized.sort((a, b) => {
+    // Prioritize priced listings and higher match/price confidence before repost deduplication
+    normalizedAll.sort((a, b) => {
       const aPriced = a.priceTL !== null ? 0 : 1;
       const bPriced = b.priceTL !== null ? 0 : 1;
       if (aPriced !== bPriced) return aPriced - bPriced;
       return b.matchScore - a.matchScore;
     });
 
-    return normalized.slice(0, limit);
+    // Suppress identical same-source reposts (same normalized title + exact TRY price)
+    const seenSignatures = new Set<string>();
+    const normalized: Listing[] = [];
+    for (const item of normalizedAll) {
+      if (item.priceTL !== null) {
+        const sig = `${item.source}:${foldTurkish(item.title).replace(/\s+/g, " ").trim()}:${item.priceTL}`;
+        if (seenSignatures.has(sig)) {
+          duplicatesRemoved += 1;
+          continue;
+        }
+        seenSignatures.add(sig);
+      }
+      normalized.push(item);
+    }
+
+    return {
+      listings: normalized.slice(0, limit),
+      duplicatesRemoved,
+    };
   }
 
   private async searchOneSource(
@@ -174,7 +211,15 @@ export class MarketplaceSearchEngine {
     options: { useCache: boolean; budget: number; verifyFreshness: boolean },
   ): Promise<{ result: SourceResult; coalesced: boolean }> {
     if (options.budget === 0) {
-      return { coalesced: false, result: { source, listings: [], error: "Search budget did not cover this source.", errorCode: "RATE_LIMITED" } };
+      return {
+        coalesced: false,
+        result: {
+          source,
+          listings: [],
+          error: "Search budget did not cover this source.",
+          errorCode: "RATE_LIMITED",
+        },
+      };
     }
     const adapter = this.registry.get(source);
     if (!adapter) {
@@ -219,7 +264,13 @@ export class MarketplaceSearchEngine {
           lastError = err;
         }
 
-        let listings = this.dedupeAndNormalize(source, adapter.domain, rawDocs, query, limit);
+        let { listings, duplicatesRemoved } = this.dedupeAndNormalize(
+          source,
+          adapter.domain,
+          rawDocs,
+          query,
+          limit,
+        );
         const pricedCount = listings.filter((l) => l.priceTL !== null).length;
         const minDesiredPriced = Math.min(4, Math.max(2, Math.ceil(limit * 0.2)));
 
@@ -236,7 +287,13 @@ export class MarketplaceSearchEngine {
             );
             escalated = true;
             rawDocs.push(...fallbackDocs);
-            listings = this.dedupeAndNormalize(source, adapter.domain, rawDocs, query, limit);
+            ({ listings, duplicatesRemoved } = this.dedupeAndNormalize(
+              source,
+              adapter.domain,
+              rawDocs,
+              query,
+              limit,
+            ));
           } catch (err) {
             if (!lastError) lastError = err;
           }
@@ -255,6 +312,7 @@ export class MarketplaceSearchEngine {
               escalated,
               rawCount: rawDocs.length,
               filteredCount: 0,
+              duplicatesRemoved,
               durationMs: Date.now() - start,
             },
           };
@@ -263,13 +321,16 @@ export class MarketplaceSearchEngine {
         return {
           source,
           listings,
-          ...(lastError ? { error: toSafeError(lastError).message, errorCode: toSafeError(lastError).code } : {}),
+          ...(lastError
+            ? { error: toSafeError(lastError).message, errorCode: toSafeError(lastError).code }
+            : {}),
           telemetry: {
             apiCalls,
             cacheHit: false,
             escalated,
             rawCount: rawDocs.length,
             filteredCount: listings.length,
+            duplicatesRemoved,
             durationMs: Date.now() - start,
           },
         };
@@ -386,7 +447,9 @@ export class MarketplaceSearchEngine {
       results,
       status: results.every((r) => r.error && r.listings.length === 0)
         ? "unavailable"
-        : results.some((r) => r.error) ? "partial" : "ok",
+        : results.some((r) => r.error)
+          ? "partial"
+          : "ok",
       fetchedAt: new Date().toISOString(),
       telemetry: {
         totalApiCalls,

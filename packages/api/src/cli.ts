@@ -19,12 +19,24 @@ export async function startUcuzuBulApiServer(options?: StartApiServerOptions) {
   if (!["127.0.0.1", "::1", "localhost"].includes(host) && !token?.trim()) {
     throw new Error("UCUZUBUL_API_TOKEN is required for non-loopback binding.");
   }
-  const handler = createUcuzuBulApiHandler({ ...options, tracker: options?.tracker ?? new PriceTracker(new JsonFileTrackerStore(process.env.UCUZUBUL_TRACKER_FILE || ".ucuzubul/api-tracker.json")) });
+  const handler = createUcuzuBulApiHandler({
+    ...options,
+    tracker:
+      options?.tracker ??
+      new PriceTracker(
+        new JsonFileTrackerStore(process.env.UCUZUBUL_TRACKER_FILE || ".ucuzubul/api-tracker.json"),
+      ),
+  });
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
-      if (!token?.trim() && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? "")) {
-        res.writeHead(403); res.end("Host not allowed"); return;
+      if (
+        !token?.trim() &&
+        !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? "")
+      ) {
+        res.writeHead(403);
+        res.end("Host not allowed");
+        return;
       }
       const reqUrl = new URL(req.url ?? "/", `http://${req.headers.host ?? `${host}:${port}`}`);
       const headers = new Headers();
@@ -79,7 +91,10 @@ export async function startUcuzuBulApiServer(options?: StartApiServerOptions) {
 
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
-  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, host, resolve); });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, resolve);
+  });
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   console.error(`[ucuzubul-api] Listening on http://${host}:${actualPort}`);

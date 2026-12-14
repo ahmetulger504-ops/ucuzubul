@@ -23,6 +23,8 @@ export const ACCESSORY_TERMS: readonly string[] = [
   "çıkartma",
   "askı",
   "askılık",
+  "phone case",
+  "screen protector",
 ] as const;
 
 export const NON_PRODUCT_JUNK_TERMS: readonly string[] = [
@@ -38,6 +40,10 @@ export const NON_PRODUCT_JUNK_TERMS: readonly string[] = [
   "çıkma parça",
   "parça niyetine",
   "anakart",
+  "empty box",
+  "box only",
+  "wanted",
+  "for rent",
 ];
 
 const SYNONYM_EXPANSIONS: ReadonlyArray<readonly [string, string]> = [
@@ -46,6 +52,9 @@ const SYNONYM_EXPANSIONS: ReadonlyArray<readonly [string, string]> = [
   ["ps3", "playstation 3"],
   ["airpods", "air pods"],
   ["macbook", "mac book"],
+  ["switch", "nintendo switch"],
+  ["xsx", "xbox series x"],
+  ["xss", "xbox series s"],
 ];
 
 function expandHaystackSynonyms(foldedHay: string): string {
@@ -71,11 +80,32 @@ const VARIANT_MODIFIERS: readonly string[] = [
   "max",
   "slim",
   "digital",
+  "oled",
+  "amoled",
+  "ti",
+  "super",
+  "se",
+  "air",
+  "studio",
+  "cellular",
+  "5g",
 ];
+
+const CHIP_GENERATION_MODIFIERS: readonly string[] = ["m1", "m2", "m3", "m4"];
+
+function extractStorageCapacities(foldedText: string): string[] {
+  const matches = new Set<string>();
+  const re = /\b(32|64|128|256|512)\s*gb\b|\b([124])\s*tb\b/gi;
+  for (const m of foldedText.matchAll(re)) {
+    if (m[1]) matches.add(`${m[1]}gb`);
+    else if (m[2]) matches.add(`${m[2]}tb`);
+  }
+  return Array.from(matches);
+}
 
 /**
  * Evaluates whether a candidate listing genuinely matches the user's product query,
- * filtering out accessories, empty boxes, WTB posts, and tracking variant mismatches.
+ * filtering out accessories, empty boxes, WTB posts, and tracking variant/storage mismatches.
  */
 export function evaluateProductMatch(
   query: string,
@@ -83,7 +113,7 @@ export function evaluateProductMatch(
   description: string,
 ): ProductMatchResult {
   const qTokens = tokenizeTurkish(query);
-  const foldedQuery = foldTurkish(query);
+  const foldedQuery = expandHaystackSynonyms(foldTurkish(query));
 
   // Filter accessories unless the user explicitly searched for an accessory
   const queryWantsAccessory = ACCESSORY_TERMS.some((t) => hasTurkishPhrase(query, t));
@@ -161,18 +191,41 @@ export function evaluateProductMatch(
     };
   }
 
+  const mismatchReasons: string[] = [];
+
   // Detect extra high-impact model variant modifiers in title that were NOT in query
-  let variantMismatch = false;
   for (const mod of VARIANT_MODIFIERS) {
     if (hasTurkishPhrase(foldedTitle, mod) && !hasTurkishPhrase(foldedQuery, mod)) {
-      variantMismatch = true;
+      mismatchReasons.push(`variant:${mod}`);
       break;
     }
   }
 
+  // Detect chip generation conflicts (e.g. querying M2, listing says M1 or M3)
+  const queryChip = CHIP_GENERATION_MODIFIERS.find((c) => hasTurkishPhrase(foldedQuery, c));
+  const titleChip = CHIP_GENERATION_MODIFIERS.find((c) => hasTurkishPhrase(foldedTitle, c));
+  if (queryChip && titleChip && queryChip !== titleChip) {
+    mismatchReasons.push(`chip:${titleChip}!=${queryChip}`);
+  }
+
+  // Detect storage capacity conflicts when query explicitly specifies capacity
+  const queryStorage = extractStorageCapacities(foldedQuery);
+  const titleStorage = extractStorageCapacities(foldedTitle);
+  if (
+    queryStorage.length > 0 &&
+    titleStorage.length > 0 &&
+    !queryStorage.some((qs) => titleStorage.includes(qs))
+  ) {
+    mismatchReasons.push(`storage:${titleStorage[0]}!=${queryStorage[0]}`);
+  }
+
+  const variantMismatch = mismatchReasons.length > 0;
   let matchScore = Math.min(1, weightedHits / Math.max(1, totalWeight));
   if (variantMismatch) {
-    matchScore = Math.max(0.35, matchScore - 0.22);
+    matchScore = Math.max(
+      0.35,
+      matchScore - Math.min(0.32, 0.22 + (mismatchReasons.length - 1) * 0.08),
+    );
   }
 
   return {
@@ -180,6 +233,7 @@ export function evaluateProductMatch(
     matchScore: Number(matchScore.toFixed(2)),
     matchedTokens,
     variantMismatch,
+    ...(mismatchReasons.length > 0 ? { mismatchReasons } : {}),
     rejectedReason: null,
   };
 }

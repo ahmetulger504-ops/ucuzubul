@@ -199,7 +199,11 @@ export async function verifyLiveAvailability(
       return { status: "sold_or_inactive", httpStatus: res.status, note: `HTTP ${res.status}` };
     }
     if (res.status >= 200 && res.status < 300) {
-      return { status: "likely_available", httpStatus: res.status, note: `HTTP ${res.status}; page reachable, item availability not confirmed` };
+      return {
+        status: "likely_available",
+        httpStatus: res.status,
+        note: `HTTP ${res.status}; page reachable, item availability not confirmed`,
+      };
     }
     return {
       status: "unknown",

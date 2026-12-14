@@ -179,7 +179,12 @@ export async function analyzeListing(
       injectionPatterns,
     },
     fetchedAt: now,
-    evidence: { provider: inspectedVia === "provider_scrape" ? (provider?.name ?? "unknown") : "user_input", inputType: inspectedVia, publishedTime, inventoryVerified: false },
+    evidence: {
+      provider: inspectedVia === "provider_scrape" ? (provider?.name ?? "unknown") : "user_input",
+      inputType: inspectedVia,
+      publishedTime,
+      inventoryVerified: false,
+    },
   };
 
   let liveAvailability: AnalyzeListingResult["liveAvailability"];
