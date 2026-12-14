@@ -2,7 +2,7 @@ import { foldTurkish } from "../text/turkish.js";
 import type { PriceCandidate, PriceExtractionResult } from "../types.js";
 
 const NEGATIVE_BEFORE_RE =
-  /\b(taksit|aylik|ayda|pesinat|kargo|komisyon|kapora|goruntulenme|favori|begeni|kredi)\s*[:=\-]?\s*$/i;
+  /\b(taksit|aylik|ayda|pesinat|kargo|komisyon|kapora|goruntulenme|favori|begeni|kredi)\s*[:=-]?\s*$/i;
 
 const NEGATIVE_AFTER_RE =
   /^\s*(taksit|aylik|ayda|pesinat|kargo|komisyon|kapora|indirim|goruntulenme|favori|begeni|kredi|fark)\b/i;
@@ -11,7 +11,7 @@ const SPEC_UNIT_RE = /^\s*(gb|tb|mb|mah|hz|rpm|devir|watt|w|km|mp|adet|gun|ay|yi
 
 const ACCESSORY_NEAR_RE = /\b(kilif|koruyucu|cam|kablo|adaptor|sarj|kutu|hediye)\b/i;
 
-const PRICE_LABEL_RE = /\b(fiyat[ıi]?|satilik|satis|bedel|ucret[ıi]?)\s*[:=\-]?\s*$/i;
+const PRICE_LABEL_RE = /\b(fiyat[ıi]?|satilik|satis|bedel|ucret[ıi]?)\s*[:=-]?\s*$/i;
 
 interface Segment {
   text: string;
@@ -19,7 +19,11 @@ interface Segment {
   baseWeight: number;
 }
 
-function parseLocalizedNumber(numStr: string, decStr: string | undefined, mult: string | undefined): number | null {
+function parseLocalizedNumber(
+  numStr: string,
+  decStr: string | undefined,
+  mult: string | undefined,
+): number | null {
   let cleanInt = numStr;
   // Detect thousands separators vs decimals: "12.500", "1,250,000", "12 500"
   if (/[.,\s]/.test(cleanInt)) {
@@ -59,10 +63,22 @@ function extractSegmentCandidates(seg: Segment): PriceCandidate[] {
     kind: "currency_after" | "currency_before" | "mult" | "labeled";
     bonus: number;
   }> = [
-    { regex: new RegExp(`${NUM}${MULT}${CURRENCY_AFTER}`, "gi"), kind: "currency_after", bonus: 32 },
-    { regex: new RegExp(`${CURRENCY_BEFORE}${NUM}${MULT}`, "gi"), kind: "currency_before", bonus: 30 },
+    {
+      regex: new RegExp(`${NUM}${MULT}${CURRENCY_AFTER}`, "gi"),
+      kind: "currency_after",
+      bonus: 32,
+    },
+    {
+      regex: new RegExp(`${CURRENCY_BEFORE}${NUM}${MULT}`, "gi"),
+      kind: "currency_before",
+      bonus: 30,
+    },
     { regex: new RegExp(`${NUM}\\s*(bin|milyon)\\b`, "gi"), kind: "mult", bonus: 18 },
-    { regex: new RegExp(String.raw`\bfiyat[ıi]?\s*[:=\-]?\s*${NUM}${MULT}`, "gi"), kind: "labeled", bonus: 36 },
+    {
+      regex: new RegExp(String.raw`\bfiyat[ıi]?\s*[:=-]?\s*${NUM}${MULT}`, "gi"),
+      kind: "labeled",
+      bonus: 36,
+    },
   ];
 
   for (const pat of patterns) {
@@ -75,12 +91,19 @@ function extractSegmentCandidates(seg: Segment): PriceCandidate[] {
       if (valueTL === null) continue;
 
       const beforeRaw = raw.slice(Math.max(0, idx - 24), idx);
-      const afterRaw = raw.slice(idx + match[0].length, Math.min(raw.length, idx + match[0].length + 24));
+      const afterRaw = raw.slice(
+        idx + match[0].length,
+        Math.min(raw.length, idx + match[0].length + 24),
+      );
       const beforeClause = beforeRaw.split(/[\d.,;\n]/).pop() ?? "";
       const before = foldTurkish(beforeClause);
       const after = foldTurkish(afterRaw);
 
-      if (SPEC_UNIT_RE.test(after) && pat.kind !== "currency_after" && pat.kind !== "currency_before") {
+      if (
+        SPEC_UNIT_RE.test(after) &&
+        pat.kind !== "currency_after" &&
+        pat.kind !== "currency_before"
+      ) {
         continue;
       }
 

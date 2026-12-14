@@ -20,10 +20,11 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "mcp:stdio": "tsx packages/mcp/src/cli.ts",
-    "mcp:http": "tsx packages/mcp/src/cli.ts --http",
-    "api:start": "tsx packages/api/src/cli.ts",
-    "benchmark": "tsx benchmarks/run-benchmarks.ts"
+    "mcp:stdio": "node --env-file-if-exists=.env --import tsx packages/mcp/src/cli.ts",
+    "mcp:http": "node --env-file-if-exists=.env --import tsx packages/mcp/src/cli.ts --http",
+    "api:start": "node --env-file-if-exists=.env --import tsx packages/api/src/cli.ts",
+    "benchmark": "tsx benchmarks/run-benchmarks.ts",
+    "test:offline": "node scripts/compile-core-offline.cjs && node --test tests/reliability.offline.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

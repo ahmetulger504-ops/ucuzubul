@@ -47,14 +47,22 @@ export function estimateMarketValue(
   const query = options?.query ?? "";
   const includeDefective = options?.includeDefective ?? false;
 
+  const seen = new Set<string>();
   const eligible = listings.filter((l) => {
-    if (l.priceTL === null || l.priceTL <= 0) return false;
-    if (l.availabilityStatus === "sold_or_inactive" || l.availabilityStatus === "non_listing_page") {
+    if (l.priceTL === null || !Number.isFinite(l.priceTL) || l.priceTL <= 0 || l.priceConfidence < 0.5) return false;
+    if (l.freshnessStatus === "stale" || l.freshnessStatus === "unavailable" || l.availabilityStatus === "reserved") return false;
+    if (
+      l.availabilityStatus === "sold_or_inactive" ||
+      l.availabilityStatus === "non_listing_page"
+    ) {
       return false;
     }
     if (!includeDefective && (l.defectSeverity === "critical" || l.defectSeverity === "major")) {
       return false;
     }
+    const key = l.canonicalUrl && /^https:\/\/[^/]+\/[^/?#]/.test(l.canonicalUrl) ? l.canonicalUrl : l.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 
@@ -135,7 +143,8 @@ export function estimateMarketValue(
   // Confidence increases with sample size and decreases with high IQR spread
   const sizeScore = Math.min(0.65, finalPrices.length / 12);
   const tightnessScore = spreadRatio !== null ? Math.max(0.05, 0.33 - spreadRatio * 0.4) : 0.15;
-  const confidence = Number(Math.min(0.96, Math.max(0.25, sizeScore + tightnessScore)).toFixed(2));
+  const cap = finalPrices.length < 3 ? 0.35 : finalPrices.length < 5 ? 0.75 : 0.85;
+  const confidence = Number(Math.min(cap, Math.max(0.15, sizeScore + tightnessScore)).toFixed(2));
 
   return {
     query,

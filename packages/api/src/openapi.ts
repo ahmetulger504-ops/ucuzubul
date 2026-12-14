@@ -1,0 +1,301 @@
+/**
+ * Generates an OpenAPI 3.1.0 specification for the UcuzuBul REST API
+ * compatible with ChatGPT Actions, Swagger UI, and code generators.
+ */
+export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
+  const sourceEnum = ["sahibinden", "dolap", "letgo", "gardrops"];
+  const listingSchema = {
+    type: "object",
+    required: ["title"],
+    properties: {
+      id: { type: "string" },
+      source: { type: "string", enum: sourceEnum, default: "sahibinden" },
+      title: { type: "string" },
+      description: { type: "string", default: "" },
+      priceTL: { type: ["number", "null"] },
+      city: { type: ["string", "null"] },
+      url: { type: "string", format: "uri" },
+    },
+  };
+
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "UcuzuBul Shopping Intelligence API",
+      version: "0.1.0",
+      description:
+        "AI-native Turkish secondhand marketplace search, defect detection, market valuation, risk assessment, and price tracking API. External marketplace content is sanitized and flagged as untrusted.",
+      license: { name: "MIT" },
+    },
+    servers: [{ url: serverUrl }],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          description: "Optional API token configured via UCUZUBUL_API_TOKEN",
+        },
+      },
+      schemas: {
+        ListingInput: listingSchema,
+      },
+    },
+    paths: {
+      "/health": {
+        get: {
+          operationId: "getHealth",
+          summary: "Service health and cache telemetry",
+          responses: { "200": { description: "Healthy response" } },
+        },
+      },
+      "/v1/search": {
+        post: {
+          operationId: "searchProducts",
+          summary: "Search Turkish secondhand marketplaces",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["query"],
+                  properties: {
+                    query: { type: "string", minLength: 2, maxLength: 120 },
+                    sources: { type: "array", items: { type: "string", enum: sourceEnum } },
+                    mode: { type: "string", enum: ["safe", "all"], default: "safe" },
+                    minPriceTL: { type: "number" },
+                    maxPriceTL: { type: "number" },
+                    city: { type: "string" },
+                    maxApiCalls: { type: "integer", minimum: 0, maximum: 32 },
+                    limitPerSource: { type: "integer", minimum: 3, maximum: 50, default: 15 },
+                    verifyFreshness: { type: "boolean", default: false },
+                    useCache: { type: "boolean", default: true },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Search results with market stats and telemetry" } },
+        },
+      },
+      "/v1/compare": {
+        post: {
+          operationId: "comparePrices",
+          summary: "Compare prices across marketplaces",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["query"],
+                  properties: {
+                    query: { type: "string", minLength: 2, maxLength: 120 },
+                    sources: { type: "array", items: { type: "string", enum: sourceEnum } },
+                    maxApiCalls: { type: "integer", minimum: 0, maximum: 32 },
+                    limitPerSource: { type: "integer", minimum: 3, maximum: 40, default: 15 },
+                    useCache: { type: "boolean", default: true },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Cross-marketplace price comparison" } },
+        },
+      },
+      "/v1/listings/analyze": {
+        post: {
+          operationId: "analyzeListing",
+          summary: "Analyze a listing URL or text for price, defects, freshness, and risk",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    url: { type: "string", format: "uri" },
+                    source: { type: "string", enum: sourceEnum },
+                    title: { type: "string" },
+                    description: { type: "string" },
+                    priceTL: { type: ["number", "null"] },
+                    city: { type: ["string", "null"] },
+                    query: { type: "string" },
+                    verifyAvailability: { type: "boolean", default: false },
+                    compareToMarket: { type: "boolean", default: false },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Detailed listing intelligence report" } },
+        },
+      },
+      "/v1/defects/detect": {
+        post: {
+          operationId: "detectDefects",
+          summary: "Run negation-aware Turkish defect and condition detection",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["text"],
+                  properties: { text: { type: "string", minLength: 2, maxLength: 5000 } },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Defect analysis result" } },
+        },
+      },
+      "/v1/market-value": {
+        post: {
+          operationId: "estimateMarketValue",
+          summary: "Estimate IQR-filtered fair market value in TRY",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["query"],
+                  properties: {
+                    query: { type: "string", minLength: 2, maxLength: 120 },
+                    sources: { type: "array", items: { type: "string", enum: sourceEnum } },
+                    listings: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/ListingInput" },
+                    },
+                    includeDefective: { type: "boolean", default: false },
+                    limitPerSource: { type: "integer", minimum: 3, maximum: 40, default: 15 },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Market value estimate" } },
+        },
+      },
+      "/v1/deal-score": {
+        post: {
+          operationId: "calculateDealScore",
+          summary: "Calculate deal attractiveness score (0-100)",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["listing"],
+                  properties: {
+                    listing: { $ref: "#/components/schemas/ListingInput" },
+                    query: { type: "string" },
+                    benchmarkListings: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/ListingInput" },
+                    },
+                    sources: { type: "array", items: { type: "string", enum: sourceEnum } },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Deal score and risk breakdown" } },
+        },
+      },
+      "/v1/risk/assess": {
+        post: {
+          operationId: "assessListingRisk",
+          summary: "Assess listing fraud, defect, and anomaly risk",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["listing"],
+                  properties: {
+                    listing: { $ref: "#/components/schemas/ListingInput" },
+                    query: { type: "string" },
+                    benchmarkListings: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/ListingInput" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Listing risk assessment" } },
+        },
+      },
+      "/v1/alternatives": {
+        post: {
+          operationId: "findAlternatives",
+          summary: "Find cleaner, safer, or cheaper alternative listings",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["query"],
+                  properties: {
+                    query: { type: "string", minLength: 2, maxLength: 120 },
+                    sources: { type: "array", items: { type: "string", enum: sourceEnum } },
+                    excludeSources: { type: "array", items: { type: "string", enum: sourceEnum } },
+                    targetUrl: { type: "string", format: "uri" },
+                    maxPriceTL: { type: "number" },
+                    preferredCity: { type: "string" },
+                    limit: { type: "integer", minimum: 1, maximum: 20, default: 5 },
+                    listings: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/ListingInput" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Ranked clean alternatives" } },
+        },
+      },
+      "/v1/tracker": {
+        get: {
+          operationId: "listWatches",
+          summary: "List all watched product price trackers",
+          responses: { "200": { description: "List of watched items" } },
+        },
+        post: {
+          operationId: "trackPrice",
+          summary: "Create, check, view history, or remove a price watch",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["action"],
+                  properties: {
+                    action: {
+                      type: "string",
+                      enum: ["watch", "check", "list", "history", "remove"],
+                    },
+                    idOrQuery: { type: "string" },
+                    query: { type: "string" },
+                    sources: { type: "array", items: { type: "string", enum: sourceEnum } },
+                    targetPriceTL: { type: ["number", "null"] },
+                    city: { type: ["string", "null"] },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Tracker operation result" } },
+        },
+      },
+    },
+  };
+}

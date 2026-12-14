@@ -13,7 +13,12 @@ export const ListingInputSchema = z.object({
 });
 
 export const SearchProductsInputSchema = {
-  query: z.string().trim().min(2).max(120).describe("Product search query, e.g. 'iPhone 13 128 GB'"),
+  query: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .describe("Product search query, e.g. 'iPhone 13 128 GB'"),
   sources: z
     .array(MarketplaceSourceSchema)
     .min(1)
@@ -23,7 +28,7 @@ export const SearchProductsInputSchema = {
   mode: z
     .enum(["safe", "all"])
     .default("safe")
-    .describe("'safe' excludes listings with detected defects; 'all' includes flagged listings"),
+    .describe("'safe' excludes detected defects, not all fraud or condition risks; 'all' includes flagged listings"),
   minPriceTL: z.number().min(0).optional().describe("Minimum price filter in TRY"),
   maxPriceTL: z.number().min(0).optional().describe("Maximum price filter in TRY"),
   city: z.string().trim().max(60).optional().describe("Optional Turkish province filter"),
@@ -38,6 +43,7 @@ export const SearchProductsInputSchema = {
     .boolean()
     .default(false)
     .describe("Perform live HTTP availability probe on top candidates"),
+  maxApiCalls: z.number().int().min(0).max(32).optional().describe("Maximum provider search attempts, including retries; excludes optional HTTP availability probes"),
   useCache: z.boolean().default(true).describe("Allow cached results within TTL"),
 };
 
@@ -45,6 +51,7 @@ export const ComparePricesInputSchema = {
   query: z.string().trim().min(2).max(120).describe("Product query to compare across marketplaces"),
   sources: z.array(MarketplaceSourceSchema).min(1).max(4).optional(),
   limitPerSource: z.number().int().min(3).max(40).default(15),
+  maxApiCalls: z.number().int().min(0).max(32).optional().describe("Maximum provider search attempts, including retries; excludes optional HTTP availability probes"),
   useCache: z.boolean().default(true),
 };
 
@@ -58,7 +65,13 @@ export const AnalyzeListingInputSchema = {
   source: MarketplaceSourceSchema.optional().describe("Marketplace source if known"),
   title: z.string().max(300).optional().describe("Listing title (optional when URL is scraped)"),
   description: z.string().max(4000).optional().describe("Listing description text"),
-  priceTL: z.number().positive().max(500_000_000).nullable().optional().describe("Explicit TRY price override"),
+  priceTL: z
+    .number()
+    .positive()
+    .max(500_000_000)
+    .nullable()
+    .optional()
+    .describe("Explicit TRY price override"),
   city: z.string().max(80).nullable().optional(),
   query: z
     .string()
@@ -72,7 +85,12 @@ export const AnalyzeListingInputSchema = {
 };
 
 export const DetectDefectsInputSchema = {
-  text: z.string().trim().min(2).max(5000).describe("Turkish listing title and/or description text"),
+  text: z
+    .string()
+    .trim()
+    .min(2)
+    .max(5000)
+    .describe("Turkish listing title and/or description text"),
 };
 
 export const EstimateMarketValueInputSchema = {
@@ -127,7 +145,11 @@ export const FindAlternativesInputSchema = {
   query: z.string().trim().min(2).max(120).describe("Product query to search alternatives for"),
   sources: z.array(MarketplaceSourceSchema).min(1).max(4).optional(),
   excludeSources: z.array(MarketplaceSourceSchema).optional(),
-  targetUrl: z.string().url().optional().describe("Optional listing URL to exclude from alternatives"),
+  targetUrl: z
+    .string()
+    .url()
+    .optional()
+    .describe("Optional listing URL to exclude from alternatives"),
   maxPriceTL: z.number().positive().optional(),
   preferredCity: z.string().trim().max(60).optional(),
   limit: z.number().int().min(1).max(20).default(5),
@@ -140,9 +162,17 @@ export const FindAlternativesInputSchema = {
 };
 
 export const TrackPriceInputSchema = {
-  action: z.enum(["watch", "check", "list", "history", "remove"]).describe("Price tracker operation"),
+  action: z
+    .enum(["watch", "check", "list", "history", "remove"])
+    .describe("Price tracker operation"),
   idOrQuery: z.string().trim().min(2).max(120).optional().describe("Watch ID or query string"),
-  query: z.string().trim().min(2).max(120).optional().describe("Search query when creating a watch"),
+  query: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .optional()
+    .describe("Search query when creating a watch"),
   sources: z.array(MarketplaceSourceSchema).min(1).max(4).optional(),
   targetPriceTL: z.number().positive().max(500_000_000).nullable().optional(),
   city: z.string().trim().max(60).nullable().optional(),

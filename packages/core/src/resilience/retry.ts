@@ -23,14 +23,15 @@ export class ConcurrencyLimiter {
   async run<T>(task: () => Promise<T>): Promise<T> {
     if (this.active >= this.maxConcurrent) {
       await new Promise<void>((resolve) => this.queue.push(resolve));
+    } else {
+      this.active += 1;
     }
-    this.active += 1;
     try {
       return await task();
     } finally {
-      this.active -= 1;
       const next = this.queue.shift();
       if (next) next();
+      else this.active -= 1;
     }
   }
 }
@@ -76,7 +77,12 @@ export function isRetryableError(error: unknown): boolean {
     return error.retryable;
   }
   const msg = (error instanceof Error ? error.message : String(error ?? "")).toLowerCase();
-  if (msg.includes("401") || msg.includes("403") || msg.includes("400") || msg.includes("unauthorized")) {
+  if (
+    msg.includes("401") ||
+    msg.includes("403") ||
+    msg.includes("400") ||
+    msg.includes("unauthorized")
+  ) {
     return false;
   }
   return (

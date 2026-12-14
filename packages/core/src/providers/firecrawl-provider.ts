@@ -1,4 +1,4 @@
-import Firecrawl from "@mendable/firecrawl-js";
+import type Firecrawl from "@mendable/firecrawl-js";
 import { toSafeError } from "../security/secrets.js";
 import { assertSafeExternalUrl } from "../security/url-guard.js";
 import { UcuzuBulError } from "../types.js";
@@ -71,7 +71,7 @@ export class FirecrawlSearchProvider implements SearchProvider {
     this.timeoutMs = options?.timeoutMs ?? 12_000;
   }
 
-  private getClient(): Firecrawl {
+  private async getClient(): Promise<Firecrawl> {
     const apiKey = this.apiKeyOverride ?? process.env.FIRECRAWL_API_KEY;
     if (!apiKey || !apiKey.trim()) {
       throw new UcuzuBulError(
@@ -81,13 +81,14 @@ export class FirecrawlSearchProvider implements SearchProvider {
       );
     }
     if (!this.client) {
-      this.client = new Firecrawl({ apiKey: apiKey.trim() });
+      const { default: FirecrawlClient } = await import("@mendable/firecrawl-js");
+      this.client ??= new FirecrawlClient({ apiKey: apiKey.trim() });
     }
     return this.client;
   }
 
   async search(params: ProviderSearchParams): Promise<RawSearchDocument[]> {
-    const client = this.getClient();
+    const client = await this.getClient();
     try {
       const response = await client.search(params.query, {
         limit: params.limit,
@@ -105,7 +106,7 @@ export class FirecrawlSearchProvider implements SearchProvider {
 
   async scrape(params: ProviderScrapeParams): Promise<RawSearchDocument | null> {
     const safeUrl = assertSafeExternalUrl(params.url);
-    const client = this.getClient();
+    const client = await this.getClient();
     try {
       const response = (await client.scrape(safeUrl.toString(), {
         formats: ["markdown"],
@@ -142,7 +143,22 @@ export class FixtureSearchProvider implements SearchProvider {
       .replace(/["']/g, "")
       .toLowerCase()
       .split(/\s+/)
-      .filter((t) => t.length >= 2 && !["or", "and", "tl", "fiyat", "satılık", "ikinci", "el", "temiz", "kutulu", "faturalı"].includes(t));
+      .filter(
+        (t) =>
+          t.length >= 2 &&
+          ![
+            "or",
+            "and",
+            "tl",
+            "fiyat",
+            "satılık",
+            "ikinci",
+            "el",
+            "temiz",
+            "kutulu",
+            "faturalı",
+          ].includes(t),
+      );
 
     const matched = this.fixtures.filter((doc) => {
       if (domainFilter && !doc.url.toLowerCase().includes(domainFilter)) return false;

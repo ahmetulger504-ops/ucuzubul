@@ -28,11 +28,7 @@ export type DefectSeverity = "critical" | "major" | "minor";
 export type ConditionGrade = "mint" | "good" | "fair" | "defective";
 export type FreshnessStatus = "fresh" | "recent" | "aging" | "stale" | "unavailable" | "unknown";
 export type AvailabilityStatus =
-  | "likely_available"
-  | "reserved"
-  | "sold_or_inactive"
-  | "non_listing_page"
-  | "unknown";
+  "likely_available" | "reserved" | "sold_or_inactive" | "non_listing_page" | "unknown";
 
 export interface TrustMetadata {
   trustLevel: "untrusted_external";
@@ -110,6 +106,8 @@ export interface Listing {
   ageDays: number | null;
   trust: TrustMetadata;
   fetchedAt: string;
+  /** Retrieval provenance; never implies verified inventory or seller identity. */
+  evidence?: { provider: string; inputType: "search_result" | "provider_scrape" | "provided_text"; publishedTime?: string | null; inventoryVerified: false };
 }
 
 export interface SourceTelemetry {
@@ -141,6 +139,7 @@ export interface SearchTelemetry {
 
 export interface SearchResponse {
   query: string;
+  status?: "ok" | "partial" | "unavailable";
   results: SourceResult[];
   telemetry?: SearchTelemetry;
   fetchedAt?: string;

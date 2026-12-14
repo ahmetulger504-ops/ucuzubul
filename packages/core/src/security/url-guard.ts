@@ -20,13 +20,16 @@ export function isPrivateOrReservedHost(hostname: string): boolean {
   }
 
   // IPv6 loopback / unique local / link-local / IPv4-mapped
-  if (host === "::1" || host === "::" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) {
+  if (
+    host === "::1" ||
+    host === "::" ||
+    host.startsWith("fe80:") ||
+    host.startsWith("fc") ||
+    host.startsWith("fd")
+  ) {
     return true;
   }
-  if (host.startsWith("::ffff:")) {
-    const mapped = host.slice(7);
-    return isPrivateOrReservedHost(mapped);
-  }
+  if (host.includes(":")) return true; // Reject all IPv6 literals conservatively.
 
   // IPv4 literal check
   const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
@@ -67,7 +70,7 @@ export function sanitizeExternalUrl(
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return null;
   }
-  if (parsed.username || parsed.password) {
+  if (parsed.username || parsed.password || parsed.port || (allowedDomains?.length && parsed.protocol !== "https:")) {
     return null;
   }
   if (isPrivateOrReservedHost(parsed.hostname)) {
@@ -106,10 +109,7 @@ export function sanitizeExternalUrl(
 /**
  * Validates an external URL and throws a BLOCKED_URL UcuzuBulError if unsafe or disallowed.
  */
-export function assertSafeExternalUrl(
-  raw: string,
-  allowedDomains?: readonly string[],
-): URL {
+export function assertSafeExternalUrl(raw: string, allowedDomains?: readonly string[]): URL {
   const safe = sanitizeExternalUrl(raw, allowedDomains);
   if (!safe) {
     throw new UcuzuBulError(

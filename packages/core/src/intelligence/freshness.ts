@@ -126,7 +126,7 @@ export function evaluateFreshness(input: {
     }
   }
 
-  let availabilityStatus: AvailabilityStatus = "likely_available";
+  let availabilityStatus: AvailabilityStatus = "unknown";
   for (const pat of RESERVED_PATTERNS) {
     if (folded.includes(pat)) {
       availabilityStatus = "reserved";
@@ -189,7 +189,8 @@ export async function verifyLiveAvailability(
   try {
     const res = await fetchImpl(safe, {
       method: "HEAD",
-      redirect: "follow",
+      // Never follow unvalidated redirects from external sites.
+      redirect: "manual",
       signal: ctrl.signal,
       headers: { "user-agent": "UcuzuBul-AvailabilityCheck/1.0" },
     });
@@ -198,7 +199,7 @@ export async function verifyLiveAvailability(
       return { status: "sold_or_inactive", httpStatus: res.status, note: `HTTP ${res.status}` };
     }
     if (res.status >= 200 && res.status < 300) {
-      return { status: "likely_available", httpStatus: res.status, note: `HTTP ${res.status}` };
+      return { status: "likely_available", httpStatus: res.status, note: `HTTP ${res.status}; page reachable, item availability not confirmed` };
     }
     return {
       status: "unknown",

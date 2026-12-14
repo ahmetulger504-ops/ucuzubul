@@ -10,7 +10,8 @@ const NEGATION_AFTER_RE =
 const NEGATION_BEFORE_RE =
   /\b(?:hiçbir|hicbir|hiç|hic|kesinlikle|asla|herhangi bir|sıfır|sifir)\s+(?:\S+\s+){0,2}$/i;
 
-const PRIVATIVE_SUFFIX_RE = /^(?:[ıiuü]?(?:s[ıiuü]z|s[ıiuü]zd[ıiuü]r|m[ae]m[ıiuü][şs]|m[ae]d[ıiuü]))/i;
+const PRIVATIVE_SUFFIX_RE =
+  /^(?:[ıiuü]?(?:s[ıiuü]z|s[ıiuü]zd[ıiuü]r|m[ae]m[ıiuü][şs]|m[ae]d[ıiuü]))/i;
 
 const SEVERITY_RANK: Record<DefectSeverity | "none", number> = {
   none: 0,
@@ -33,10 +34,7 @@ function sliceSameClauseAfter(text: string, index: number, maxChars = 40): strin
   return breakIdx >= 0 ? raw.slice(0, breakIdx) : raw;
 }
 
-function findDefectMatch(
-  haystack: string,
-  term: string,
-): { matched: boolean; negated: boolean } {
+function findDefectMatch(haystack: string, term: string): { matched: boolean; negated: boolean } {
   const foldedHay = foldTurkish(haystack);
   const foldedTerm = foldTurkish(term);
   if (!foldedTerm) return { matched: false, negated: false };

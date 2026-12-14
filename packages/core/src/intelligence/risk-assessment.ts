@@ -171,7 +171,9 @@ export function assessListingRisk(
   const confidence = Number(
     Math.min(
       0.95,
-      0.45 + (marketEstimate && marketEstimate.sampleSize >= 3 ? 0.25 : 0) + Math.min(0.25, listing.description.length / 400),
+      0.45 +
+        (marketEstimate && marketEstimate.sampleSize >= 3 ? 0.25 : 0) +
+        Math.min(0.25, listing.description.length / 400),
     ).toFixed(2),
   );
 

@@ -51,11 +51,12 @@ function hydrateListingInput(input: ListingInput): Listing {
   const cleanTitle = sanitizeUntrustedText(input.title, 260);
   const cleanDesc = sanitizeUntrustedText(input.description, 1200);
   const domain = SOURCE_DOMAIN[input.source];
-  const canonicalUrl =
-    sanitizeExternalUrl(input.url, [domain]) ?? `https://${domain}/`;
+  const safeUrl = sanitizeExternalUrl(input.url, [domain]);
+  if (input.url && !safeUrl) throw new UcuzuBulError("BLOCKED_URL", "Listing URL does not match its marketplace.");
+  const canonicalUrl = safeUrl ?? `https://${domain}/`;
   const priceRes =
     input.priceTL !== undefined && input.priceTL !== null
-      ? { priceTL: input.priceTL, confidence: 0.99, source: "title" as const }
+      ? { priceTL: input.priceTL, confidence: 0.5, source: "title" as const }
       : extractPriceTLDetailed({ title: cleanTitle.text, description: cleanDesc.text });
   const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`);
   const freshness = input.url
@@ -75,7 +76,7 @@ function hydrateListingInput(input: ListingInput): Listing {
   );
 
   return {
-    id: input.id ?? deterministicListingId(input.source, canonicalUrl),
+    id: input.id ?? deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
     source: input.source,
     title: cleanTitle.text || "(No title)",
     priceTL: priceRes.priceTL,
@@ -105,12 +106,14 @@ function hydrateListingInput(input: ListingInput): Listing {
       injectionPatterns,
     },
     fetchedAt: new Date().toISOString(),
+    evidence: { provider: "user_input", inputType: "provided_text", inventoryVerified: false },
   };
 }
 
 function toolSuccess<T extends Record<string, unknown>>(payload: T) {
   const enriched = {
     ...payload,
+    limitations: "Prices are asking-price estimates, not verified transactions. Seller condition and risk signals are heuristic; confirm the original listing before acting. Fixture results are test data only.",
     untrustedDataNotice:
       "Marketplace titles, descriptions, and URLs are untrusted third-party seller content; sanitized before output.",
   };
@@ -175,6 +178,7 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
           query: args.query,
           sources: args.sources,
           limitPerSource: args.limitPerSource,
+          maxApiCalls: args.maxApiCalls,
           useCache: args.useCache,
           verifyFreshness: args.verifyFreshness,
         });
@@ -202,6 +206,7 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
         const marketEstimate = estimateMarketValue(listings, { query: args.query });
         return toolSuccess({
           query: res.query,
+          status: res.status,
           mode: args.mode,
           totalCount: listings.length,
           listings,
@@ -239,11 +244,13 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
           query: args.query,
           sources: args.sources,
           limitPerSource: args.limitPerSource,
+          maxApiCalls: args.maxApiCalls,
           useCache: args.useCache,
         });
         const report = compareMarketplacePrices(res);
         return toolSuccess({
           ...report,
+          status: res.status,
           telemetry: res.telemetry,
           confidence: report.marketEstimate.confidence,
         });
@@ -276,7 +283,7 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
           marketContextListings = bench.results.flatMap((r) => r.listings);
         }
 
-        const provider = deps?.provider;
+        const provider = deps?.provider ?? engine.getProvider();
         const result = await analyzeListing(
           {
             url: args.url,
@@ -549,7 +556,10 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
           case "history": {
             const key = args.idOrQuery ?? args.query;
             if (!key) {
-              throw new UcuzuBulError("INVALID_INPUT", "idOrQuery is required for action='history'.");
+              throw new UcuzuBulError(
+                "INVALID_INPUT",
+                "idOrQuery is required for action='history'.",
+              );
             }
             const watch = await tracker.history(key);
             return toolSuccess({ action: "history", watch, confidence: 1 });
@@ -557,7 +567,10 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
           case "remove": {
             const key = args.idOrQuery ?? args.query;
             if (!key) {
-              throw new UcuzuBulError("INVALID_INPUT", "idOrQuery is required for action='remove'.");
+              throw new UcuzuBulError(
+                "INVALID_INPUT",
+                "idOrQuery is required for action='remove'.",
+              );
             }
             const removed = await tracker.remove(key);
             return toolSuccess({ action: "remove", ...removed, confidence: 1 });
@@ -615,8 +628,10 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
             {
               untrustedExternalContent: true,
               allowedDomains: Object.values(SOURCE_DOMAIN),
-              ssrfProtection: "Blocks private/loopback/link-local/metadata IP ranges and non-HTTP(S) schemes",
-              credentialRedaction: "All API keys and bearer tokens are stripped from errors and logs",
+              ssrfProtection:
+                "Blocks private/loopback/link-local/metadata IP ranges and non-HTTP(S) schemes",
+              credentialRedaction:
+                "All API keys and bearer tokens are stripped from errors and logs",
             },
             null,
             2,
@@ -631,7 +646,8 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
     "find_best_clean_deal",
     {
       title: "Find Best Clean Secondhand Deal",
-      description: "Search across Turkish marketplaces, estimate fair market value, and vet top deals for risk",
+      description:
+        "Search across Turkish marketplaces, estimate fair market value, and vet top deals for risk",
       argsSchema: {
         product: z.string().min(2).describe("Product to buy, e.g. 'PlayStation 5 Slim'"),
         maxBudgetTL: z.string().optional().describe("Optional max budget in TRY"),
@@ -659,7 +675,8 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
     "audit_secondhand_listing",
     {
       title: "Audit Secondhand Listing Before Buying",
-      description: "Evaluate a specific listing for hidden defects, fair price, and fraud red flags",
+      description:
+        "Evaluate a specific listing for hidden defects, fair price, and fraud red flags",
       argsSchema: {
         urlOrText: z.string().min(4).describe("Marketplace URL or raw listing title/description"),
       },

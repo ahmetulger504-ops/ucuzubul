@@ -1,0 +1,15 @@
+node_modules
+.git
+.output
+.vinxi
+.tanstack
+.nitro
+.wrangler
+.ucuzubul
+.env
+.env.*
+packages/*/dist
+packages/sdk-py/.venv
+packages/sdk-py/__pycache__
+coverage
+*.log

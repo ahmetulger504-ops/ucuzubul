@@ -21,7 +21,11 @@ export interface MarketplaceAdapter {
   readonly capabilities: AdapterCapabilities;
   buildQueryPlan(query: string, limit: number): QueryPlan;
   isListingUrl(url: string): boolean;
-  fetchPrimary(provider: SearchProvider, queryPlan: QueryPlan, signal?: AbortSignal): Promise<RawSearchDocument[]>;
+  fetchPrimary(
+    provider: SearchProvider,
+    queryPlan: QueryPlan,
+    signal?: AbortSignal,
+  ): Promise<RawSearchDocument[]>;
   fetchFallback(
     provider: SearchProvider,
     queryPlan: QueryPlan,

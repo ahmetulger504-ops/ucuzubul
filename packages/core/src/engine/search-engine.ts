@@ -1,15 +1,12 @@
 import type { MarketplaceAdapter } from "../adapters/base.js";
 import { AdapterRegistry } from "../adapters/marketplaces.js";
 import { verifyLiveAvailability } from "../intelligence/freshness.js";
+import { CatalogSearchProvider } from "../providers/catalog-provider.js";
 import { FirecrawlSearchProvider } from "../providers/firecrawl-provider.js";
 import type { RawSearchDocument, SearchProvider } from "../providers/search-provider.js";
 import { LruTtlCache } from "../resilience/cache.js";
 import { TokenBucketRateLimiter } from "../resilience/rate-limiter.js";
-import {
-  CircuitBreaker,
-  ConcurrencyLimiter,
-  withRetryAndTimeout,
-} from "../resilience/retry.js";
+import { CircuitBreaker, ConcurrencyLimiter, withRetryAndTimeout } from "../resilience/retry.js";
 import { toSafeError } from "../security/secrets.js";
 import { sanitizeExternalUrl } from "../security/url-guard.js";
 import { trLower } from "../text/turkish.js";
@@ -56,7 +53,9 @@ export class MarketplaceSearchEngine {
   private readonly maxRetries: number;
 
   constructor(config?: SearchEngineConfig) {
-    this.provider = config?.provider ?? new FirecrawlSearchProvider();
+    this.provider = config?.provider ?? (typeof process !== "undefined" && process.env.UCUZUBUL_CATALOG_FILE
+      ? new CatalogSearchProvider(process.env.UCUZUBUL_CATALOG_FILE)
+      : new FirecrawlSearchProvider());
     this.registry = config?.registry ?? new AdapterRegistry();
     this.cache = new LruTtlCache<SourceResult>({
       maxSize: config?.cacheMaxSize ?? 300,
@@ -74,6 +73,8 @@ export class MarketplaceSearchEngine {
   getCacheStats() {
     return this.cache.getStats();
   }
+
+  getProvider(): SearchProvider { return this.provider; }
 
   getProviderName(): string {
     return this.provider.name;
@@ -106,9 +107,12 @@ export class MarketplaceSearchEngine {
     }
 
     return this.concurrency.run(async () => {
-      await this.rateLimiter.acquire(`${this.provider.name}:${source}`);
       try {
-        const result = await withRetryAndTimeout(fn, {
+        const result = await withRetryAndTimeout(async (signal) => {
+          await this.rateLimiter.acquire(this.provider.name);
+          signal.throwIfAborted();
+          return fn(signal);
+        }, {
           timeoutMs: this.requestTimeoutMs,
           maxRetries: this.maxRetries,
         });
@@ -149,7 +153,8 @@ export class MarketplaceSearchEngine {
           excludeSold: true,
         }),
       )
-      .filter((item): item is Listing => item !== null);
+      .filter((item): item is Listing => item !== null)
+      .map((item): Listing => ({ ...item, evidence: { provider: this.provider.name, inputType: "search_result", inventoryVerified: false } }));
 
     // Prioritize priced listings and higher match/price confidence before truncating to limit
     normalized.sort((a, b) => {
@@ -166,8 +171,11 @@ export class MarketplaceSearchEngine {
     source: MarketplaceSource,
     query: string,
     limit: number,
-    options: { useCache: boolean; allowEscalation: boolean; verifyFreshness: boolean },
+    options: { useCache: boolean; budget: number; verifyFreshness: boolean },
   ): Promise<{ result: SourceResult; coalesced: boolean }> {
+    if (options.budget === 0) {
+      return { coalesced: false, result: { source, listings: [], error: "Search budget did not cover this source.", errorCode: "RATE_LIMITED" } };
+    }
     const adapter = this.registry.get(source);
     if (!adapter) {
       return {
@@ -181,7 +189,7 @@ export class MarketplaceSearchEngine {
       };
     }
 
-    const cacheKey = `${this.provider.name}:${source}:${trLower(query.trim())}:${limit}`;
+    const cacheKey = `${this.provider.name}:${source}:${trLower(query.trim())}:${limit}:${options.budget}`;
     let coalescedHit = false;
 
     const loaded = await this.cache.getOrLoad(
@@ -193,12 +201,19 @@ export class MarketplaceSearchEngine {
         let apiCalls = 0;
         let escalated = false;
         let lastError: unknown = null;
+        const attempt = <T>(fn: (signal: AbortSignal) => Promise<T>) =>
+          this.runProtected(source, (signal) => {
+            if (apiCalls >= options.budget) {
+              throw new UcuzuBulError("RATE_LIMITED", "Search request budget exhausted.");
+            }
+            apiCalls += 1;
+            return fn(signal);
+          });
 
         try {
-          const primaryDocs = await this.runProtected(source, (signal) =>
+          const primaryDocs = await attempt((signal) =>
             adapter.fetchPrimary(this.provider, plan, signal),
           );
-          apiCalls += 1;
           rawDocs.push(...primaryDocs);
         } catch (err) {
           lastError = err;
@@ -210,16 +225,15 @@ export class MarketplaceSearchEngine {
 
         // Adaptive Stage 2 escalation: only run fallback query if primary yielded too few priced items
         if (
-          options.allowEscalation &&
+          apiCalls < options.budget &&
           pricedCount < minDesiredPriced &&
           plan.fallbackQueries.length > 0 &&
           !(lastError instanceof UcuzuBulError && lastError.code === "MISSING_CREDENTIALS")
         ) {
           try {
-            const fallbackDocs = await this.runProtected(source, (signal) =>
+            const fallbackDocs = await attempt((signal) =>
               adapter.fetchFallback(this.provider, plan, 0, signal),
             );
-            apiCalls += 1;
             escalated = true;
             rawDocs.push(...fallbackDocs);
             listings = this.dedupeAndNormalize(source, adapter.domain, rawDocs, query, limit);
@@ -249,6 +263,7 @@ export class MarketplaceSearchEngine {
         return {
           source,
           listings,
+          ...(lastError ? { error: toSafeError(lastError).message, errorCode: toSafeError(lastError).code } : {}),
           telemetry: {
             apiCalls,
             cacheHit: false,
@@ -268,13 +283,13 @@ export class MarketplaceSearchEngine {
     coalescedHit = loaded.coalesced;
     let finalResult = loaded.value;
 
-    if (loaded.cacheHit && finalResult.telemetry) {
+    if ((loaded.cacheHit || loaded.coalesced) && finalResult.telemetry) {
       finalResult = {
         ...finalResult,
         telemetry: {
           ...finalResult.telemetry,
           apiCalls: 0,
-          cacheHit: true,
+          cacheHit: loaded.cacheHit,
         },
       };
     }
@@ -325,13 +340,17 @@ export class MarketplaceSearchEngine {
     const useCache = options.useCache ?? true;
     const verifyFreshness = options.verifyFreshness ?? false;
     const maxApiCalls = options.maxApiCalls ?? sources.length * 2;
-    const allowEscalation = maxApiCalls > sources.length;
+    if (!Number.isInteger(maxApiCalls) || maxApiCalls < 0 || maxApiCalls > 32) {
+      throw new UcuzuBulError("INVALID_INPUT", "maxApiCalls must be an integer from 0 to 32.");
+    }
+    const baseBudget = Math.floor(maxApiCalls / sources.length);
+    const extra = maxApiCalls % sources.length;
 
     const settled = await Promise.allSettled(
-      sources.map((src) =>
+      sources.map((src, index) =>
         this.searchOneSource(src, query, limitPerSource, {
           useCache,
-          allowEscalation,
+          budget: baseBudget + (index < extra ? 1 : 0),
           verifyFreshness,
         }),
       ),
@@ -365,6 +384,9 @@ export class MarketplaceSearchEngine {
     return {
       query,
       results,
+      status: results.every((r) => r.error && r.listings.length === 0)
+        ? "unavailable"
+        : results.some((r) => r.error) ? "partial" : "ok",
       fetchedAt: new Date().toISOString(),
       telemetry: {
         totalApiCalls,

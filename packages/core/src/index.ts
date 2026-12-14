@@ -18,6 +18,7 @@ export * from "./intelligence/compare-and-alternatives.js";
 export * from "./intelligence/analyze-listing.js";
 export * from "./tracking/price-tracker.js";
 export * from "./providers/search-provider.js";
+export * from "./providers/catalog-provider.js";
 export * from "./providers/firecrawl-provider.js";
 export * from "./adapters/base.js";
 export * from "./adapters/marketplaces.js";

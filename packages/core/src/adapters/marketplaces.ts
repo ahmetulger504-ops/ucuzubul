@@ -4,7 +4,10 @@ import { SOURCE_DOMAIN, SOURCE_LABEL, type MarketplaceSource } from "../types.js
 import type { AdapterCapabilities, MarketplaceAdapter, QueryPlan } from "./base.js";
 
 function sanitizeQueryForSearchOperator(query: string): string {
-  return query.replace(/["'()]/g, " ").replace(/\s+/g, " ").trim();
+  return query
+    .replace(/["'()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 class StandardSearchMarketplaceAdapter implements MarketplaceAdapter {
@@ -27,11 +30,8 @@ class StandardSearchMarketplaceAdapter implements MarketplaceAdapter {
     this.source = source;
     this.label = SOURCE_LABEL[source];
     this.domain = SOURCE_DOMAIN[source];
-    this.primaryModifiers =
-      options?.primaryModifiers ?? '(TL OR fiyat OR satılık OR "ikinci el")';
-    this.fallbackModifiers = options?.fallbackModifiers ?? [
-      "temiz OR kutulu OR faturalı",
-    ];
+    this.primaryModifiers = options?.primaryModifiers ?? '(TL OR fiyat OR satılık OR "ikinci el")';
+    this.fallbackModifiers = options?.fallbackModifiers ?? ["temiz OR kutulu OR faturalı"];
   }
 
   buildQueryPlan(query: string, limit: number): QueryPlan {
@@ -39,9 +39,7 @@ class StandardSearchMarketplaceAdapter implements MarketplaceAdapter {
     const perQueryLimit = Math.min(35, Math.max(10, limit));
     return {
       primaryQuery: `site:${this.domain} "${clean}" ${this.primaryModifiers}`,
-      fallbackQueries: this.fallbackModifiers.map(
-        (mod) => `site:${this.domain} ${clean} ${mod}`,
-      ),
+      fallbackQueries: this.fallbackModifiers.map((mod) => `site:${this.domain} "${clean}" ${mod}`),
       perQueryLimit,
     };
   }

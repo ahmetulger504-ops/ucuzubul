@@ -87,7 +87,9 @@ describe("Price extraction accuracy", () => {
   it("supports bin/milyon multipliers and labeled prices while ignoring GB/Hz specs", () => {
     expect(extractPriceTL("PS5 Slim 1 TB 4K", "Fiyatı: 19.500")).toBe(19500);
     expect(extractPriceTL("MacBook Air M2 256 GB", "Temiz 32,5 bin TL")).toBe(32500);
-    expect(extractPriceTL("Ekran kartı 8 GB 144 Hz", "500 TL indirim yaptım 11.000 TL")).toBe(11000);
+    expect(extractPriceTL("Ekran kartı 8 GB 144 Hz", "500 TL indirim yaptım 11.000 TL")).toBe(
+      11000,
+    );
   });
 });
 
@@ -115,7 +117,9 @@ describe("Negation-aware defect detection", () => {
 
 describe("Product matching & freshness validation", () => {
   it("rejects accessories, empty boxes, WTB posts, and non-listing category URLs", () => {
-    expect(evaluateProductMatch("iPhone 13", "iPhone 13 Silikon Kılıf", "Temiz").matched).toBe(false);
+    expect(evaluateProductMatch("iPhone 13", "iPhone 13 Silikon Kılıf", "Temiz").matched).toBe(
+      false,
+    );
     expect(evaluateProductMatch("iPhone 13", "iPhone 13 Boş Kutu", "Orjinal").matched).toBe(false);
     expect(evaluateProductMatch("iPhone 13", "iPhone 13 Alınır Acil", "Nakit").matched).toBe(false);
 
@@ -152,13 +156,9 @@ describe("Product matching & freshness validation", () => {
     expect(fresh.freshnessStatus).toBe("fresh");
     expect(fresh.ageDays).toBe(2);
 
-    const live404 = await verifyLiveAvailability(
-      "https://dolap.com/urun/test-123",
-      ["dolap.com"],
-      {
-        fetchFn: async () => new Response("", { status: 404 }),
-      },
-    );
+    const live404 = await verifyLiveAvailability("https://dolap.com/urun/test-123", ["dolap.com"], {
+      fetchFn: async () => new Response("", { status: 404 }),
+    });
     expect(live404.status).toBe("sold_or_inactive");
 
     const live403 = await verifyLiveAvailability(
@@ -169,6 +169,14 @@ describe("Product matching & freshness validation", () => {
       },
     );
     expect(live403.status).toBe("unknown");
+
+    const redirected = await verifyLiveAvailability("https://dolap.com/urun/test-123", ["dolap.com"], {
+      fetchFn: async (_url, init) => {
+        expect(init?.redirect).toBe("manual");
+        return new Response(null, { status: 302, headers: { location: "https://example.com/" } });
+      },
+    });
+    expect(redirected.status).toBe("unknown");
   });
 });
 
@@ -227,7 +235,8 @@ describe("Resilience & cost-optimized search engine", () => {
   it("uses 1 call per source when Stage 1 succeeds, caches hits, and cuts legacy calls", async () => {
     const searchSpy = vi.fn(async ({ query }: { query: string }): Promise<RawSearchDocument[]> => {
       const makeUrl = (domain: string, idx: number) => {
-        if (domain.includes("sahibinden")) return `https://www.sahibinden.com/ilan/iphone-13-${idx}/detay`;
+        if (domain.includes("sahibinden"))
+          return `https://www.sahibinden.com/ilan/iphone-13-${idx}/detay`;
         if (domain.includes("dolap")) return `https://dolap.com/urun/iphone-13-${idx}`;
         if (domain.includes("letgo")) return `https://www.letgo.com/item/iphone-13-iid-${idx}`;
         return `https://www.gardrops.com/kadin/iphone-13-${idx}`;

@@ -4,7 +4,10 @@ const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\bfc-[a-zA-Z0-9_-]{8,}\b/g, "[REDACTED_FIRECRAWL_KEY]"],
   [/\bsk-[a-zA-Z0-9_-]{8,}\b/g, "[REDACTED_KEY]"],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED_TOKEN]"],
-  [/\b(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*["']?[^\s"'&;]+/gi, "$1=[REDACTED]"],
+  [
+    /\b(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*["']?[^\s"'&;]+/gi,
+    "$1=[REDACTED]",
+  ],
   [/([?&](?:api_?key|key|token|secret|auth)=)[^&\s]+/gi, "$1[REDACTED]"],
 ];
 
@@ -39,14 +42,22 @@ export function toSafeError(error: unknown): {
   const clean = redactSecrets(rawMsg).slice(0, 240);
   const lower = clean.toLowerCase();
 
-  if (lower.includes("firecrawl_api_key") || lower.includes("unauthorized") || lower.includes("401")) {
+  if (
+    lower.includes("firecrawl_api_key") ||
+    lower.includes("unauthorized") ||
+    lower.includes("401")
+  ) {
     return {
       code: "MISSING_CREDENTIALS",
       message: "Search provider credentials are missing or invalid.",
       retryable: false,
     };
   }
-  if (lower.includes("429") || lower.includes("rate limit") || lower.includes("too many requests")) {
+  if (
+    lower.includes("429") ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests")
+  ) {
     return {
       code: "RATE_LIMITED",
       message: "Upstream search rate limit exceeded. Please retry shortly.",

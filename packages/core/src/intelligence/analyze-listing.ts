@@ -72,7 +72,10 @@ export async function analyzeListing(
   if (input.url) {
     const parsedSafe = assertSafeExternalUrl(input.url, allowedDomains);
     canonicalUrl = parsedSafe.toString();
-    source = input.source ?? inferSourceFromUrl(canonicalUrl);
+    source = inferSourceFromUrl(canonicalUrl);
+    if (input.source && input.source !== source) {
+      throw new UcuzuBulError("INVALID_INPUT", "URL and marketplace source do not match.");
+    }
 
     if (!rawTitle && !rawDescription) {
       if (!provider?.scrape) {
@@ -109,7 +112,7 @@ export async function analyzeListing(
     input.priceTL !== undefined && input.priceTL !== null
       ? {
           priceTL: input.priceTL,
-          confidence: 0.99,
+          confidence: 0.5,
           source: "title" as const,
         }
       : extractPriceTLDetailed({
@@ -176,6 +179,7 @@ export async function analyzeListing(
       injectionPatterns,
     },
     fetchedAt: now,
+    evidence: { provider: inspectedVia === "provider_scrape" ? (provider?.name ?? "unknown") : "user_input", inputType: inspectedVia, publishedTime, inventoryVerified: false },
   };
 
   let liveAvailability: AnalyzeListingResult["liveAvailability"];
@@ -190,7 +194,9 @@ export async function analyzeListing(
   let marketEstimate: MarketValueEstimate | undefined;
   let deal: DealScoreResult | undefined;
   if (input.marketContextListings && input.marketContextListings.length > 0) {
-    marketEstimate = estimateMarketValue(input.marketContextListings, { query: input.query ?? listing.title });
+    marketEstimate = estimateMarketValue(input.marketContextListings, {
+      query: input.query ?? listing.title,
+    });
     deal = calculateDealScore(listing, marketEstimate);
   }
 

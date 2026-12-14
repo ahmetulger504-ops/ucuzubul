@@ -48,12 +48,14 @@ export function compareMarketplacePrices(response: SearchResponse): PriceCompari
 
   const bySource: SourcePriceSummary[] = response.results.map((sr) => {
     const cleanPriced = sr.listings
-      .filter((l) => l.priceTL !== null && !l.hasDefect && l.availabilityStatus !== "sold_or_inactive")
+      .filter(
+        (l) => l.priceTL !== null && !l.hasDefect && l.availabilityStatus !== "sold_or_inactive",
+      )
       .sort((a, b) => (a.priceTL as number) - (b.priceTL as number));
 
     const prices = cleanPriced.map((l) => l.priceTL as number);
-    const median =
-      prices.length > 0 ? prices[Math.floor(prices.length / 2)] : null;
+    const mid = Math.floor(prices.length / 2);
+    const median = prices.length ? (prices[mid] + prices[Math.floor((prices.length - 1) / 2)]) / 2 : null;
 
     let cheapestSummary: SourcePriceSummary["cheapestListing"] = null;
     for (const candidate of cleanPriced) {

@@ -92,7 +92,7 @@ export function calculateDealScore(
   const confidence = Number(
     Math.min(
       0.95,
-      Math.max(0.3, (listing.priceConfidence * 0.5 + marketEstimate.confidence * 0.5)),
+      Math.max(0.3, listing.priceConfidence * 0.5 + marketEstimate.confidence * 0.5),
     ).toFixed(2),
   );
 

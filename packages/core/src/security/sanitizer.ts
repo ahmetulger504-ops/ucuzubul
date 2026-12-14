@@ -1,8 +1,16 @@
 import type { TrustMetadata } from "../types.js";
 
 const INJECTION_RULES: Array<{ name: string; pattern: RegExp }> = [
-  { name: "ignore_instructions", pattern: /\b(ignore|disregard|forget)\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)\b/i },
-  { name: "role_hijack", pattern: /\b(you are now|act as|pretend to be)\s+(a\s+)?(system|assistant|developer|admin|root)\b/i },
+  {
+    name: "ignore_instructions",
+    pattern:
+      /\b(ignore|disregard|forget)\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)\b/i,
+  },
+  {
+    name: "role_hijack",
+    pattern:
+      /\b(you are now|act as|pretend to be)\s+(a\s+)?(system|assistant|developer|admin|root)\b/i,
+  },
   { name: "chatml_delimiter", pattern: /<\|(?:im_start|im_end|system|assistant|user)\|>/i },
   { name: "llama_delimiter", pattern: /\[\/?(?:INST|SYS)\]/i },
   { name: "prompt_header", pattern: /(?:^|\n)\s*###\s*(?:System|Instruction|Developer)\b/i },
@@ -35,9 +43,23 @@ export function sanitizeUntrustedText(
   }
 
   // Strip zero-width & bidirectional override chars and ASCII control characters (except \n, \t)
-  let cleaned = raw
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, " ")
+  let cleaned = "";
+  const noZeroWidth = raw.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "");
+  for (let i = 0; i < noZeroWidth.length; i += 1) {
+    const code = noZeroWidth.charCodeAt(i);
+    if (
+      (code >= 0 && code <= 8) ||
+      code === 11 ||
+      code === 12 ||
+      (code >= 14 && code <= 31) ||
+      code === 127
+    ) {
+      cleaned += " ";
+    } else {
+      cleaned += noZeroWidth[i];
+    }
+  }
+  cleaned = cleaned
     // Strip script/style blocks first
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
 

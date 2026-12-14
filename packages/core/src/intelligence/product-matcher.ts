@@ -40,6 +40,26 @@ export const NON_PRODUCT_JUNK_TERMS: readonly string[] = [
   "anakart",
 ];
 
+const SYNONYM_EXPANSIONS: ReadonlyArray<readonly [string, string]> = [
+  ["ps5", "playstation 5"],
+  ["ps4", "playstation 4"],
+  ["ps3", "playstation 3"],
+  ["airpods", "air pods"],
+  ["macbook", "mac book"],
+];
+
+function expandHaystackSynonyms(foldedHay: string): string {
+  let expanded = foldedHay;
+  for (const [shortForm, longForm] of SYNONYM_EXPANSIONS) {
+    if (hasTurkishPhrase(expanded, longForm) && !hasTurkishPhrase(expanded, shortForm)) {
+      expanded += ` ${shortForm}`;
+    } else if (hasTurkishPhrase(expanded, shortForm) && !hasTurkishPhrase(expanded, longForm)) {
+      expanded += ` ${longForm}`;
+    }
+  }
+  return expanded;
+}
+
 const VARIANT_MODIFIERS: readonly string[] = [
   "pro max",
   "pro",
@@ -108,8 +128,8 @@ export function evaluateProductMatch(
   }
 
   const haystack = `${title} ${description}`;
-  const foldedTitle = foldTurkish(title);
-  const foldedHay = foldTurkish(haystack);
+  const foldedTitle = expandHaystackSynonyms(foldTurkish(title));
+  const foldedHay = expandHaystackSynonyms(foldTurkish(haystack));
 
   const matchedTokens: string[] = [];
   let weightedHits = 0;
