@@ -1,0 +1,10 @@
+{
+  "name": "UcuzuBul Shopping Intelligence Action",
+  "description": "Connect a Custom GPT Action or ChatGPT developer connector to the UcuzuBul REST API.",
+  "openapi_endpoint": "https://your-domain.example.com/openapi.json",
+  "mcp_streamable_http_endpoint": "https://your-domain.example.com/mcp",
+  "authentication": {
+    "type": "bearer",
+    "header": "Authorization: Bearer <UCUZUBUL_API_TOKEN>"
+  }
+}

@@ -1,0 +1,574 @@
+import { timingSafeEqual } from "node:crypto";
+import {
+  MarketplaceSearchEngine,
+  PriceTracker,
+  SOURCE_DOMAIN,
+  TokenBucketRateLimiter,
+  UcuzuBulError,
+  analyzeListing,
+  assessListingRisk,
+  calculateDealScore,
+  compareMarketplacePrices,
+  detectDefects,
+  deterministicListingId,
+  estimateMarketValue,
+  evaluateFreshness,
+  extractCity,
+  extractPriceTLDetailed,
+  findCleanAlternatives,
+  foldTurkish,
+  sanitizeExternalUrl,
+  sanitizeUntrustedText,
+  toSafeError,
+  type Listing,
+  type MarketplaceSource,
+  type SearchProvider,
+} from "@ucuzubul/core";
+import { z } from "zod";
+import { buildOpenApiSpec } from "./openapi.js";
+
+const SourceEnum = z.enum(["sahibinden", "dolap", "letgo", "gardrops"]);
+
+const ListingBodySchema = z.object({
+  id: z.string().min(1).max(120).optional(),
+  source: SourceEnum.default("sahibinden"),
+  title: z.string().min(1).max(300),
+  description: z.string().max(3000).default(""),
+  priceTL: z.number().positive().max(500_000_000).nullable().optional(),
+  city: z.string().max(80).nullable().optional(),
+  url: z.string().url().max(2048).optional(),
+});
+
+const SearchSchema = z.object({
+  query: z.string().trim().min(2).max(120),
+  sources: z.array(SourceEnum).min(1).max(4).optional(),
+  mode: z.enum(["safe", "all"]).default("safe"),
+  minPriceTL: z.number().min(0).optional(),
+  maxPriceTL: z.number().min(0).optional(),
+  city: z.string().trim().max(60).optional(),
+  limitPerSource: z.number().int().min(3).max(50).default(15),
+  verifyFreshness: z.boolean().default(false),
+  maxApiCalls: z.number().int().min(0).max(32).optional(),
+  useCache: z.boolean().default(true),
+});
+
+const CompareSchema = z.object({
+  query: z.string().trim().min(2).max(120),
+  sources: z.array(SourceEnum).min(1).max(4).optional(),
+  limitPerSource: z.number().int().min(3).max(40).default(15),
+  maxApiCalls: z.number().int().min(0).max(32).optional(),
+  useCache: z.boolean().default(true),
+});
+
+const AnalyzeSchema = z.object({
+  url: z.string().url().max(2048).optional(),
+  source: SourceEnum.optional(),
+  title: z.string().max(300).optional(),
+  description: z.string().max(4000).optional(),
+  priceTL: z.number().positive().max(500_000_000).nullable().optional(),
+  city: z.string().max(80).nullable().optional(),
+  query: z.string().trim().min(2).max(120).optional(),
+  verifyAvailability: z.boolean().default(false),
+  compareToMarket: z.boolean().default(false),
+});
+
+const DefectSchema = z.object({
+  text: z.string().trim().min(2).max(5000),
+});
+
+const MarketValueSchema = z.object({
+  query: z.string().trim().min(2).max(120),
+  sources: z.array(SourceEnum).min(1).max(4).optional(),
+  listings: z.array(ListingBodySchema).min(1).max(100).optional(),
+  includeDefective: z.boolean().default(false),
+  limitPerSource: z.number().int().min(3).max(40).default(15),
+});
+
+const DealScoreSchema = z.object({
+  listing: ListingBodySchema,
+  query: z.string().trim().min(2).max(120).optional(),
+  benchmarkListings: z.array(ListingBodySchema).min(1).max(100).optional(),
+  sources: z.array(SourceEnum).min(1).max(4).optional(),
+});
+
+const RiskSchema = z.object({
+  listing: ListingBodySchema,
+  query: z.string().trim().min(2).max(120).optional(),
+  benchmarkListings: z.array(ListingBodySchema).min(1).max(100).optional(),
+});
+
+const AlternativesSchema = z.object({
+  query: z.string().trim().min(2).max(120),
+  sources: z.array(SourceEnum).min(1).max(4).optional(),
+  excludeSources: z.array(SourceEnum).optional(),
+  targetUrl: z.string().url().optional(),
+  maxPriceTL: z.number().positive().optional(),
+  preferredCity: z.string().trim().max(60).optional(),
+  limit: z.number().int().min(1).max(20).default(5),
+  listings: z.array(ListingBodySchema).min(1).max(100).optional(),
+});
+
+const TrackerSchema = z.object({
+  action: z.enum(["watch", "check", "list", "history", "remove"]),
+  idOrQuery: z.string().trim().min(2).max(120).optional(),
+  query: z.string().trim().min(2).max(120).optional(),
+  sources: z.array(SourceEnum).min(1).max(4).optional(),
+  targetPriceTL: z.number().positive().max(500_000_000).nullable().optional(),
+  city: z.string().trim().max(60).nullable().optional(),
+});
+
+function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
+  const cleanTitle = sanitizeUntrustedText(input.title, 260);
+  const cleanDesc = sanitizeUntrustedText(input.description, 1200);
+  const domain = SOURCE_DOMAIN[input.source];
+  const safeUrl = sanitizeExternalUrl(input.url, [domain]);
+  if (input.url && !safeUrl) throw new UcuzuBulError("BLOCKED_URL", "Listing URL does not match its marketplace.");
+  const canonicalUrl = safeUrl ?? `https://${domain}/`;
+  const price =
+    input.priceTL !== undefined && input.priceTL !== null
+      ? { priceTL: input.priceTL, confidence: 0.5, source: "title" as const }
+      : extractPriceTLDetailed({ title: cleanTitle.text, description: cleanDesc.text });
+  const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`);
+  const freshness = input.url
+    ? evaluateFreshness({
+        source: input.source,
+        url: canonicalUrl,
+        title: cleanTitle.text,
+        description: cleanDesc.text,
+      })
+    : {
+        freshnessStatus: "unknown" as const,
+        availabilityStatus: "unknown" as const,
+        ageDays: null,
+      };
+  const patterns = Array.from(
+    new Set([...cleanTitle.trust.injectionPatterns, ...cleanDesc.trust.injectionPatterns]),
+  );
+
+  return {
+    id: input.id ?? deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
+    source: input.source,
+    title: cleanTitle.text || "(No title)",
+    priceTL: price.priceTL,
+    city: input.city ?? extractCity(cleanTitle.text, cleanDesc.text),
+    imageUrl: null,
+    url: canonicalUrl,
+    canonicalUrl,
+    description: cleanDesc.text,
+    hasDefect: defects.hasDefect,
+    matchedDefectTerms: defects.matchedTerms,
+    hasWarning: defects.hasWarning,
+    matchedWarningTerms: defects.warningTerms,
+    negatedDefectTerms: defects.negatedTerms,
+    defectSeverity: defects.severity,
+    conditionGrade: defects.conditionGrade,
+    priceConfidence: price.confidence,
+    priceSource: price.source,
+    matchScore: 1,
+    matchedTokens: [],
+    freshnessStatus: freshness.freshnessStatus,
+    availabilityStatus: freshness.availabilityStatus,
+    ageDays: freshness.ageDays,
+    trust: {
+      trustLevel: "untrusted_external",
+      sanitized: true,
+      injectionDetected: patterns.length > 0,
+      injectionPatterns: patterns,
+    },
+    fetchedAt: new Date().toISOString(),
+    evidence: { provider: "user_input", inputType: "provided_text", inventoryVerified: false },
+  };
+}
+
+function tokensEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+export interface ApiHandlerOptions {
+  engine?: MarketplaceSearchEngine;
+  tracker?: PriceTracker;
+  provider?: SearchProvider;
+  apiToken?: string;
+  corsOrigin?: string;
+  rateLimitPerSecond?: number;
+  rateLimitBurst?: number;
+  publicBaseUrl?: string;
+}
+
+const MAX_BODY_BYTES = 512 * 1024;
+
+/**
+ * Creates a Web-Standard Fetch handler implementing the UcuzuBul REST API.
+ */
+export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
+  const engine =
+    options?.engine ??
+    new MarketplaceSearchEngine(options?.provider ? { provider: options.provider } : undefined);
+  const tracker = options?.tracker ?? new PriceTracker();
+  const apiToken = options?.apiToken ?? process.env.UCUZUBUL_API_TOKEN;
+  const corsOrigin = options?.corsOrigin ?? process.env.UCUZUBUL_CORS_ORIGIN ?? "";
+  const rateLimiter = new TokenBucketRateLimiter({
+    capacity: options?.rateLimitBurst ?? 60,
+    refillPerSecond: options?.rateLimitPerSecond ?? 20,
+  });
+
+  const baseHeaders = (): Record<string, string> => ({
+    "content-type": "application/json; charset=utf-8",
+    ...(corsOrigin && corsOrigin !== "*" ? { "access-control-allow-origin": corsOrigin, vary: "Origin" } : {}),
+    "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+    "access-control-allow-headers": "Content-Type, Authorization",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+  });
+
+  const json = (status: number, body: unknown, extraHeaders?: Record<string, string>) =>
+    new Response(JSON.stringify(body, null, 2), {
+      status,
+      headers: { ...baseHeaders(), ...extraHeaders },
+    });
+
+  async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
+    const raw = await req.text();
+    if (Buffer.byteLength(raw, "utf-8") > MAX_BODY_BYTES) {
+      throw new UcuzuBulError("INVALID_INPUT", "Request body exceeds 512KB limit.", {
+        statusCode: 413,
+      });
+    }
+    let parsedJson: unknown;
+    try {
+      parsedJson = raw ? JSON.parse(raw) : {};
+    } catch {
+      throw new UcuzuBulError("INVALID_INPUT", "Malformed JSON request body.");
+    }
+    const result = schema.safeParse(parsedJson);
+    if (!result.success) {
+      throw new UcuzuBulError(
+        "INVALID_INPUT",
+        result.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "),
+      );
+    }
+    return result.data;
+  }
+
+  return async function handleRequest(req: Request): Promise<Response> {
+    const originHeader = req.headers.get("origin");
+    if (originHeader && (corsOrigin === "*" || originHeader !== corsOrigin)) {
+      return json(403, { error: true, code: "FORBIDDEN", message: "Origin not allowed." });
+    }
+    if (req.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: baseHeaders() });
+    }
+
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    try {
+      // Shared budget: never trust client-supplied forwarding headers.
+      await rateLimiter.acquire("api-global", 250);
+
+      // Public metadata routes
+      if (path === "/health" && req.method === "GET") {
+        return json(200, {
+          status: "ok",
+          service: "ucuzubul-api",
+          provider: engine.getProviderName(),
+          cache: engine.getCacheStats(),
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      if (path === "/openapi.json" && req.method === "GET") {
+        const origin = options?.publicBaseUrl ?? `${url.protocol}//${url.host}`;
+        return json(200, buildOpenApiSpec(origin));
+      }
+
+      // Optional Bearer token authentication for /v1/*
+      if (apiToken && apiToken.trim()) {
+        const auth = req.headers.get("authorization") ?? "";
+        const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+        if (!token || !tokensEqual(token, apiToken.trim())) {
+          return json(401, {
+            error: true,
+            code: "UNAUTHORIZED",
+            message: "Valid Bearer token required.",
+          });
+        }
+      }
+
+      if (path === "/v1/search" && req.method === "POST") {
+        const body = await parseBody(req, SearchSchema);
+        const searchRes = await engine.search({
+          query: body.query,
+          sources: body.sources,
+          limitPerSource: body.limitPerSource,
+          maxApiCalls: body.maxApiCalls,
+          useCache: body.useCache,
+          verifyFreshness: body.verifyFreshness,
+        });
+        let listings = searchRes.results.flatMap((r) => r.listings);
+        if (body.mode === "safe") listings = listings.filter((l) => !l.hasDefect);
+        if (body.minPriceTL !== undefined) {
+          listings = listings.filter((l) => l.priceTL !== null && l.priceTL >= body.minPriceTL!);
+        }
+        if (body.maxPriceTL !== undefined) {
+          listings = listings.filter((l) => l.priceTL !== null && l.priceTL <= body.maxPriceTL!);
+        }
+        if (body.city) {
+          const targetCity = foldTurkish(body.city);
+          listings = listings.filter((l) => foldTurkish(l.city ?? "").includes(targetCity));
+        }
+        listings.sort(
+          (a, b) =>
+            (a.priceTL ?? Number.POSITIVE_INFINITY) - (b.priceTL ?? Number.POSITIVE_INFINITY),
+        );
+        const marketEstimate = estimateMarketValue(listings, { query: body.query });
+        return json(200, {
+          query: searchRes.query,
+          status: searchRes.status,
+          mode: body.mode,
+          totalCount: listings.length,
+          listings,
+          marketEstimate,
+          telemetry: searchRes.telemetry,
+          sourceErrors: searchRes.results
+            .filter((r) => r.error)
+            .map((r) => ({ source: r.source, errorCode: r.errorCode, error: r.error })),
+          fetchedAt: searchRes.fetchedAt,
+        });
+      }
+
+      if (path === "/v1/compare" && req.method === "POST") {
+        const body = await parseBody(req, CompareSchema);
+        const searchRes = await engine.search({
+          query: body.query,
+          sources: body.sources,
+          limitPerSource: body.limitPerSource,
+          maxApiCalls: body.maxApiCalls,
+          useCache: body.useCache,
+        });
+        return json(200, {
+          ...compareMarketplacePrices(searchRes),
+          status: searchRes.status,
+          telemetry: searchRes.telemetry,
+        });
+      }
+
+      if (path === "/v1/listings/analyze" && req.method === "POST") {
+        const body = await parseBody(req, AnalyzeSchema);
+        let marketContextListings: Listing[] | undefined;
+        if (body.compareToMarket && (body.query || body.title)) {
+          const bench = await engine.search({
+            query: body.query ?? body.title!.slice(0, 80),
+            limitPerSource: 10,
+            useCache: true,
+          });
+          marketContextListings = bench.results.flatMap((r) => r.listings);
+        }
+        const analyzed = await analyzeListing(
+          {
+            url: body.url,
+            source: body.source,
+            title: body.title,
+            description: body.description,
+            priceTL: body.priceTL,
+            city: body.city,
+            query: body.query,
+            verifyAvailability: body.verifyAvailability,
+            marketContextListings,
+          },
+          options?.provider ?? engine.getProvider(),
+        );
+        return json(200, analyzed);
+      }
+
+      if (path === "/v1/defects/detect" && req.method === "POST") {
+        const body = await parseBody(req, DefectSchema);
+        const clean = sanitizeUntrustedText(body.text, 5000);
+        return json(200, {
+          ...detectDefects(clean.text),
+          trust: clean.trust,
+        });
+      }
+
+      if (path === "/v1/market-value" && req.method === "POST") {
+        const body = await parseBody(req, MarketValueSchema);
+        let listings: Listing[];
+        if (body.listings && body.listings.length > 0) {
+          listings = body.listings.map(hydrateListing);
+        } else {
+          const res = await engine.search({
+            query: body.query,
+            sources: body.sources,
+            limitPerSource: body.limitPerSource,
+            useCache: true,
+          });
+          listings = res.results.flatMap((r) => r.listings);
+        }
+        return json(
+          200,
+          estimateMarketValue(listings, {
+            query: body.query,
+            includeDefective: body.includeDefective,
+          }),
+        );
+      }
+
+      if (path === "/v1/deal-score" && req.method === "POST") {
+        const body = await parseBody(req, DealScoreSchema);
+        const target = hydrateListing(body.listing);
+        let benchmark: Listing[];
+        if (body.benchmarkListings && body.benchmarkListings.length > 0) {
+          benchmark = body.benchmarkListings.map(hydrateListing);
+        } else {
+          const res = await engine.search({
+            query: body.query ?? target.title.slice(0, 80),
+            sources: body.sources,
+            limitPerSource: 10,
+            useCache: true,
+          });
+          benchmark = res.results.flatMap((r) => r.listings);
+        }
+        const marketEstimate = estimateMarketValue(benchmark, {
+          query: body.query ?? target.title,
+        });
+        const risk = assessListingRisk(target, marketEstimate);
+        const deal = calculateDealScore(target, marketEstimate, risk);
+        return json(200, { deal, risk, marketEstimate });
+      }
+
+      if (path === "/v1/risk/assess" && req.method === "POST") {
+        const body = await parseBody(req, RiskSchema);
+        const target = hydrateListing(body.listing);
+        let marketEstimate;
+        if (body.benchmarkListings && body.benchmarkListings.length > 0) {
+          marketEstimate = estimateMarketValue(body.benchmarkListings.map(hydrateListing), {
+            query: body.query ?? target.title,
+          });
+        } else if (body.query) {
+          const res = await engine.search({
+            query: body.query,
+            limitPerSource: 10,
+            useCache: true,
+          });
+          marketEstimate = estimateMarketValue(
+            res.results.flatMap((r) => r.listings),
+            { query: body.query },
+          );
+        }
+        return json(200, {
+          ...assessListingRisk(target, marketEstimate),
+          listing: target,
+          ...(marketEstimate ? { marketEstimate } : {}),
+        });
+      }
+
+      if (path === "/v1/alternatives" && req.method === "POST") {
+        const body = await parseBody(req, AlternativesSchema);
+        let pool: Listing[];
+        if (body.listings && body.listings.length > 0) {
+          pool = body.listings.map(hydrateListing);
+        } else {
+          const res = await engine.search({
+            query: body.query,
+            sources: body.sources,
+            limitPerSource: 15,
+            useCache: true,
+          });
+          pool = res.results.flatMap((r) => r.listings);
+        }
+        return json(
+          200,
+          findCleanAlternatives(pool, body.query, {
+            targetUrl: body.targetUrl,
+            maxPriceTL: body.maxPriceTL,
+            preferredCity: body.preferredCity,
+            excludeSources: body.excludeSources,
+            limit: body.limit,
+          }),
+        );
+      }
+
+      if (path === "/v1/tracker" && req.method === "GET") {
+        const watches = await tracker.list();
+        return json(200, { count: watches.length, watches });
+      }
+
+      if (path === "/v1/tracker" && req.method === "POST") {
+        const body = await parseBody(req, TrackerSchema);
+        switch (body.action) {
+          case "watch": {
+            const q = body.query ?? body.idOrQuery;
+            if (!q)
+              throw new UcuzuBulError("INVALID_INPUT", "query is required for action='watch'.");
+            const watch = await tracker.watch({
+              query: q,
+              sources: body.sources as MarketplaceSource[] | undefined,
+              targetPriceTL: body.targetPriceTL,
+              city: body.city,
+            });
+            return json(200, { action: "watch", watch });
+          }
+          case "check": {
+            const key = body.idOrQuery ?? body.query;
+            if (!key)
+              throw new UcuzuBulError("INVALID_INPUT", "idOrQuery is required for action='check'.");
+            return json(200, { action: "check", ...(await tracker.check(key, engine)) });
+          }
+          case "list": {
+            const watches = await tracker.list();
+            return json(200, { action: "list", count: watches.length, watches });
+          }
+          case "history": {
+            const key = body.idOrQuery ?? body.query;
+            if (!key)
+              throw new UcuzuBulError(
+                "INVALID_INPUT",
+                "idOrQuery is required for action='history'.",
+              );
+            return json(200, { action: "history", watch: await tracker.history(key) });
+          }
+          case "remove": {
+            const key = body.idOrQuery ?? body.query;
+            if (!key)
+              throw new UcuzuBulError(
+                "INVALID_INPUT",
+                "idOrQuery is required for action='remove'.",
+              );
+            return json(200, { action: "remove", ...(await tracker.remove(key)) });
+          }
+        }
+      }
+
+      if (path.startsWith("/v1/tracker/") && req.method === "DELETE") {
+        const id = decodeURIComponent(path.slice("/v1/tracker/".length));
+        if (!id) throw new UcuzuBulError("INVALID_INPUT", "Watch ID is required.");
+        return json(200, await tracker.remove(id));
+      }
+
+      return json(404, {
+        error: true,
+        code: "NOT_FOUND",
+        message: `Route not found: ${req.method} ${path}`,
+      });
+    } catch (error) {
+      const safe = toSafeError(error);
+      const status =
+        error instanceof UcuzuBulError
+          ? error.statusCode
+          : safe.code === "RATE_LIMITED"
+            ? 429
+            : safe.code === "TIMEOUT"
+              ? 504
+              : 500;
+      return json(
+        status,
+        { error: true, code: safe.code, message: safe.message, retryable: safe.retryable },
+        status === 429 ? { "retry-after": "2" } : undefined,
+      );
+    }
+  };
+}

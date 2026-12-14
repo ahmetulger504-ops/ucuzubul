@@ -1,0 +1,7 @@
+[mcp_servers.ucuzubul]
+command = "node"
+args = ["/ABS/PATH/TO/ucuzubul/packages/mcp/dist/cli.js"]
+
+[mcp_servers.ucuzubul.env]
+FIRECRAWL_API_KEY = "YOUR_FIRECRAWL_API_KEY"
+UCUZUBUL_TRACKER_FILE = "/ABS/PATH/TO/ucuzubul/.ucuzubul/price-tracker.json"
