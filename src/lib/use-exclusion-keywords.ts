@@ -58,12 +58,13 @@ export function useExclusionKeywords() {
     [],
   );
 
-  const remove = useCallback(
-    (k: string) => {
-      persist(keywords.filter((x) => x !== k));
-    },
-    [keywords, persist],
-  );
+  const remove = useCallback((k: string) => {
+    setKeywords((prev) => {
+      const next = prev.filter((x) => x !== k);
+      write(next);
+      return next;
+    });
+  }, []);
 
   const clear = useCallback(() => persist([]), [persist]);
 
