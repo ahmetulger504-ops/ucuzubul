@@ -152,7 +152,10 @@ async function jsonBounded(res) {
   }
 }
 
-export async function observe(query, { matchQuery = query, country } = {}) {
+export async function observe(
+  query,
+  { matchQuery = query, country, locale = country === "PL" ? "pl" : "en" } = {},
+) {
   const requestedAt = new Date().toISOString();
   const signal = AbortSignal.timeout(limits.timeout);
   const base = {
@@ -173,7 +176,7 @@ export async function observe(query, { matchQuery = query, country } = {}) {
       body: JSON.stringify({
         query,
         limit: limits.offers,
-        locale: country === "PL" ? "pl" : "en",
+        locale,
         ...(country ? { shipTo: { country } } : {}),
         currency: "USD",
         rankings: ["cheapest"],

@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        country: [TR, PL]
+        country: [TR, GB, DE]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,7 +36,7 @@ jobs:
             --network used-audit --add-host "audit-host:$gateway" \
             --mount type=bind,src="$GITHUB_WORKSPACE/scripts/fixtures/searxng/live-used-settings.yml",dst=/etc/searxng/settings.yml,readonly \
             ghcr.io/searxng/searxng@sha256:3ef88db494711025b27edfc1139f172ac0963b9672d4bd207420d929594146a8
-      - name: Run actual SearXNG queries through the anonymous API
+      - name: Run localized SearXNG queries against the documented API
         env:
           AUDIT_COUNTRY: ${{ matrix.country }}
         run: |

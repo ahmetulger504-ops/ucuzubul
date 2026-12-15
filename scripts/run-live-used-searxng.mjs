@@ -4,14 +4,19 @@ import { createConnection, createServer as createTcpServer, isIPv4 } from "node:
 import { SearXngSearchProvider } from "../packages/core/dist/providers/self-hosted-search.js";
 import { observe } from "./audit-pricelists-electronics.mjs";
 
+const country = process.env.AUDIT_COUNTRY ?? "TR";
+const locale = {
+  TR: { language: "tr", used: "ikinci el" },
+  GB: { language: "en", used: "second hand" },
+  DE: { language: "de", used: "gebraucht" },
+}[country];
+assert.ok(locale);
 const cases = [
-  ["Vivo X200 Pro 512 GB second hand", "Vivo X200 Pro", 512],
-  ["iPhone 13 Pro 128 GB second hand", "iPhone 13 Pro", 128],
-  ["PlayStation 5 second hand", "PlayStation 5", null],
+  [`Vivo X200 Pro 512 GB ${locale.used}`, "Vivo X200 Pro", 512],
+  [`iPhone 13 Pro A2638 128 GB ${locale.used}`, "iPhone 13 Pro", 128],
+  [`PlayStation 5 CFI-1000 ${locale.used}`, "PlayStation 5", null],
 ];
 const clean = (s) => s.replace(/^site:pricelists\.org +/i, "").trim();
-const country = process.env.AUDIT_COUNTRY ?? "TR";
-assert.ok(["TR", "PL"].includes(country));
 const searx = new URL(process.env.SEARXNG_URL ?? "http://127.0.0.1:8180");
 assert.equal(searx.origin, "http://127.0.0.1:8180");
 const bridge = process.env.AUDIT_BRIDGE_IP ?? "";
@@ -41,7 +46,11 @@ const server = createServer(async (req, res) => {
   if (blocked) return res.writeHead(403).end();
   if (observations.has(query)) return res.writeHead(409).end();
   observations.set(query, null);
-  const observation = await observe(query, { matchQuery: target[1], country });
+  const observation = await observe(query, {
+    matchQuery: target[1],
+    country,
+    locale: locale.language,
+  });
   observations.set(query, observation);
   if ([401, 403, 407, 429].includes(observation.httpStatus)) blocked = true;
   if (!["matched", "empty", "no_exact_matches"].includes(observation.status)) {
@@ -122,6 +131,10 @@ try {
       checkedAt: observed?.retrievedAt ?? null,
       searxng: error ?? (leads.length ? "leads_require_page_verification" : "empty"),
       upstream: observed?.status ?? "not_reached",
+      upstreamDurationMs:
+        observed?.retrievedAt && observed?.requestedAt
+          ? Date.parse(observed.retrievedAt) - Date.parse(observed.requestedAt)
+          : null,
       http: observed?.httpStatus ?? null,
       raw: observed?.rawCount ?? null,
       leads: leads.map(
