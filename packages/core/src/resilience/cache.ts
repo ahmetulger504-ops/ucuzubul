@@ -84,18 +84,18 @@ export class LruTtlCache<T> {
       return { value, cacheHit: false, coalesced: true };
     }
 
-    const promise = (async () => {
+    const promise = Promise.resolve().then(async () => {
       try {
         const result = await loader();
         const allowCache = options?.shouldCache ? options.shouldCache(result) : true;
-        if (allowCache) {
+        if (allowCache && this.inflight.get(key) === promise) {
           this.set(key, result, options?.ttlMs);
         }
         return result;
       } finally {
-        this.inflight.delete(key);
+        if (this.inflight.get(key) === promise) this.inflight.delete(key);
       }
-    })();
+    });
 
     this.inflight.set(key, promise);
     const value = await promise;

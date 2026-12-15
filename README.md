@@ -1,6 +1,42 @@
-# UcuzuBul — AI-Native Turkish Shopping Intelligence Engine (`v0.3.0-rc.1`)
+# UcuzuBul — AI-Native Turkish Shopping Intelligence Engine (`v0.3.0-rc.2`)
 
-UcuzuBul is an open-source, AI-native shopping intelligence platform for Turkish second-hand marketplaces (**Sahibinden**, **Dolap**, **Letgo**, and **Gardrops**). It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **9-tool MCP server**, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
+UcuzuBul is an open-source, AI-native shopping intelligence platform for manual shopping research and permission-gated marketplace sources. Live access to individual marketplaces is never assumed. It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **9-tool MCP server**, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
+
+[Public keyless demo](https://ahmetulger504-ops.github.io/ucuzubul/) ·
+[English guide](docs/RELEASE-QUICKSTART-EN.md) · [Türkçe rehber](docs/FIRST-USE.md) ·
+[RC2 release notes](docs/RELEASE-RC2.md)
+
+**Pre-release.** Live electronics and second-hand marketplace offers are not verified.
+The hosted demo is the same keyless workspace and contains no offers, backend, or Ollama.
+
+## Keyless shopping workspace
+
+Use **Shopping workspace** (`/workspace`) to add real offers you found yourself,
+save favorites, compare listings and chart your own price observations. The
+workspace starts empty and does not claim live availability. It remains usable
+without market permissions or an LLM. Entries are stored in the current browser
+profile; cross-device synchronization is not included.
+
+```sh
+npm ci --legacy-peer-deps --ignore-scripts
+npm run build:packages
+npm run dev -- --host 127.0.0.1
+```
+
+For a no-server, keyless demo that can be prepared for a public static host,
+use `npm run build:demo` and then `npm run preview:demo`. Serve only
+`dist/demo`; it includes no fixtures, credentials or live calls. This branch
+does not publish or deploy a demo automatically.
+
+- [Türkçe ilk kullanım rehberi](docs/FIRST-USE.md)
+- [Live source rules and current coverage](docs/RETAIL-SOURCES.md)
+- [eBay production access draft](docs/EBAY-PRODUCTION-DRAFT.md)
+- [Chrome extension feasibility](docs/CHROME-CAPTURE-FEASIBILITY.md)
+- [RC2 release gates](docs/RC2-CANDIDATE.md)
+
+<img src="docs/workspace-desktop.png" alt="UcuzuBul static demo on desktop before adding the first listing" width="760" />
+
+<img src="docs/workspace-mobile.png" alt="UcuzuBul mobile workspace before adding the first listing" width="360" />
 
 ## Key Capabilities
 
@@ -73,6 +109,7 @@ npm run mcp:http
 ### 5. Use the TypeScript or Python SDK
 
 **TypeScript (`@ucuzubul/sdk`)**:
+
 ```ts
 import { UcuzuBulClient } from "@ucuzubul/sdk";
 
@@ -85,9 +122,11 @@ const comparison = await client.comparePrices({ query: "PlayStation 5 Slim" });
 ```
 
 **Python (`packages/sdk-py`)**:
+
 ```bash
 pip install -e packages/sdk-py
 ```
+
 ```python
 from ucuzubul import UcuzuBulClient
 
@@ -131,7 +170,39 @@ Licensed under the [MIT License](LICENSE). Runtime dependencies use permissive o
 
 ## Deployment & Reliability Notes
 
-- This is a local-development release candidate (`v0.3.0-rc.1`). HTTP endpoints must not be exposed directly to the public internet without TLS termination, production auth/tenant isolation, network egress filtering, and multi-process transactional storage.
+- This is a local-development release candidate (`v0.3.0-rc.2`). HTTP endpoints must not be exposed directly to the public internet without TLS termination, production auth/tenant isolation, network egress filtering, and multi-process transactional storage.
 - A hard per-search **provider invocation** budget (`maxApiCalls`, 0–32) is enforced across sources, including explicit retries (excluding optional `HEAD` availability probes).
 - Search and comparison return `status` (`ok`, `partial`, `unavailable`). Always inspect `status` and `sourceErrors`; an unavailable provider is not evidence of zero marketplace inventory.
 - Listings carry provenance (`evidence`) and `trust` metadata. Seller text, asking prices, freshness signals, and risk scores are heuristics over untrusted external content and are not guarantees.
+
+### Offline Docker demo and runtime checks
+
+For an explicit, local-only demonstration with synthetic data (not real listings),
+see [Docker runtime verification](docs/DOCKER-RUNTIME.md). The demo requires no
+Firecrawl credits. Never expose the demo as a live marketplace service.
+
+## Candidate follow-up
+
+See [RC2 candidate audit](docs/RC2-AUDIT.md) for changes, verification evidence and outstanding release gates.
+
+## Windows geliştirme / Windows development
+
+Bu kontrol kopyası bir kararlı sürüm değildir. Node.js 22+ ve Python 3.12 önerilir.
+This checkpoint is not a stable release. Use Node.js 22+ and Python 3.12.
+
+```powershell
+npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+npm run build:packages
+npm run typecheck
+npm test
+npm run test:offline
+python -m unittest discover -s packages/sdk-py/tests -v
+npm run lint
+npm run build
+npm run benchmark
+```
+
+Start the web app locally with `npm run dev`. Use an authorized local catalog for
+offline verification. Turkish setup, live-source restrictions, GitHub Secrets and
+credit controls are explained in [Pazaryeri erişimi / Marketplace access](docs/MARKETPLACE-ACCESS.md).
+Local catalog and reference currency estimates are labeled independently of live inventory.

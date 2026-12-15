@@ -2,7 +2,7 @@ import { foldTurkish } from "../text/turkish.js";
 import type { PriceCandidate, PriceExtractionResult } from "../types.js";
 
 const NEGATIVE_BEFORE_RE =
-  /\b(taksit|aylik|ayda|pesinat|kargo|komisyon|kapora|goruntulenme|favori|begeni|kredi)\s*[:=-]?\s*$/i;
+  /\b(taksit|aylik|ayda|pesinat|kargo|komisyon|kapora|goruntulenme|favori|begeni|kredi)\s*(?:(?:fiyat[ıi]?|ucret[ıi]?|bedel[ıi]?)\s*)?[:=-]?\s*$/i;
 
 const NEGATIVE_AFTER_RE =
   /^\s*(taksit|aylik|ayda|pesinat|kargo|komisyon|kapora|indirim|goruntulenme|favori|begeni|kredi|fark)\b/i;
@@ -30,6 +30,9 @@ function parseLocalizedNumber(
   let cleanInt = numStr;
   // Detect thousands separators vs decimals: "12.500", "1,250,000", "12 500"
   if (/[.,\s]/.test(cleanInt)) {
+    // A grouped integer uses one grouping separator consistently.
+    const separators = new Set(cleanInt.match(/[.,\s]/g)?.map((c) => (/\s/.test(c) ? " " : c)));
+    if (separators.size > 1) return null;
     cleanInt = cleanInt.replace(/[.,\s]/g, "");
   }
   const intVal = parseInt(cleanInt, 10);
@@ -56,10 +59,10 @@ function extractSegmentCandidates(seg: Segment): PriceCandidate[] {
   const raw = seg.text;
   if (!raw) return candidates;
 
-  const NUM = String.raw`(\d{1,3}(?:[.,\s]\d{3})+|\d{1,9})(?:[.,](\d{1,2}))?`;
-  const CURRENCY_AFTER = String.raw`\s*(tl|try|₺|lira|liraya|liradan)\b`;
+  const NUM = String.raw`(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3})+|\d{1,9})(?:[.,](\d{1,2}))?(?![\d.,]\d|\d)`;
+  const CURRENCY_AFTER = String.raw`\s*(?:₺|(?:tl|try|liradan|liraya|lira)\b)`;
   const CURRENCY_BEFORE = String.raw`(?:tl|try|₺)\s*`;
-  const MULT = String.raw`\s*(bin|k|milyon|mn|m)?\b`;
+  const MULT = String.raw`(?:\s*(bin|k|milyon|mn|m)\b)?`;
 
   const patterns: Array<{
     regex: RegExp;
@@ -90,6 +93,13 @@ function extractSegmentCandidates(seg: Segment): PriceCandidate[] {
       const numStr = match[1];
       const decStr = match[2];
       const mult = match[3];
+      // A negative amount or a different currency is not a full TRY price.
+      if (/[-−]$/.test(raw.slice(0, idx))) continue;
+      if (
+        pat.kind === "labeled" &&
+        /^\s*(?:USD|EUR|GBP|dolar|euro|sterlin|\$|€|£)/i.test(raw.slice(idx + match[0].length))
+      )
+        continue;
       const valueTL = parseLocalizedNumber(numStr, decStr, mult);
       if (valueTL === null) continue;
 
@@ -118,8 +128,8 @@ function extractSegmentCandidates(seg: Segment): PriceCandidate[] {
         reasons.push("labeled");
       }
       if (NEGATIVE_BEFORE_RE.test(before) || NEGATIVE_AFTER_RE.test(after)) {
-        score -= 75;
-        reasons.push("non_primary_context");
+        // Shipping, installments and deposits are never a product's full price.
+        continue;
       }
       if (ACCESSORY_NEAR_RE.test(before) || ACCESSORY_NEAR_RE.test(after)) {
         score -= 40;
@@ -163,21 +173,21 @@ export function extractPriceTLDetailed(input: {
 
   // Merge duplicates by valueTL, keeping highest score and boosting repeated consensus
   const merged = new Map<number, PriceCandidate>();
+  const corroborated = new Map<number, Set<string>>();
   for (const c of rawCandidates) {
     const prev = merged.get(c.valueTL);
-    if (!prev) {
-      merged.set(c.valueTL, { ...c });
-    } else {
-      merged.set(c.valueTL, {
-        valueTL: c.valueTL,
-        score: Math.max(prev.score, c.score) + 12,
-        source: prev.score >= c.score ? prev.source : c.source,
-        reason: `${prev.reason}|repeat`,
-      });
-    }
+    const sources = corroborated.get(c.valueTL) ?? new Set<string>();
+    sources.add(c.reason.split("+")[0]);
+    corroborated.set(c.valueTL, sources);
+    if (!prev || c.score > prev.score) merged.set(c.valueTL, { ...c });
   }
 
-  const list = Array.from(merged.values()).filter((c) => c.score > 0);
+  const list = Array.from(merged.values())
+    .map((c) => ({
+      ...c,
+      score: c.score + Math.min(12, ((corroborated.get(c.valueTL)?.size ?? 1) - 1) * 6),
+    }))
+    .filter((c) => c.score > 0);
   if (list.length === 0) {
     return { priceTL: null, currency: "TRY", confidence: 0, source: "none", candidates: [] };
   }
@@ -188,7 +198,9 @@ export function extractPriceTLDetailed(input: {
   });
 
   const best = list[0];
-  const combinedFolded = foldTurkish(`${input.title ?? ""} ${input.description ?? ""}`);
+  const combinedFolded = foldTurkish(
+    `${input.title ?? ""} ${input.description ?? ""} ${input.markdown ?? ""}`,
+  );
   const isPlaceholder = PLACEHOLDER_PRICE_RE.test(combinedFolded);
   const rawConfidence = Math.min(0.98, Math.max(0.35, best.score / 100));
   const confidence = Number(

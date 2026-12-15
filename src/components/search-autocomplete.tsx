@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useUiLanguage } from "@/lib/i18n-context";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchHistory } from "@/lib/use-search-history";
 
 type Props = {
@@ -94,12 +89,17 @@ export function SearchAutocomplete({
   containerClassName,
   name = "q",
 }: Props) {
+  const { t, pick } = useUiLanguage();
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { history, push: pushHistory, remove: removeHistory, clear: clearHistory } =
-    useSearchHistory();
+  const {
+    history,
+    push: pushHistory,
+    remove: removeHistory,
+    clear: clearHistory,
+  } = useSearchHistory();
 
   // debounce + fetch
   useEffect(() => {
@@ -145,10 +145,7 @@ export function SearchAutocomplete({
   const trimmed = value.trim();
   const showingHistory = trimmed.length < 2 && history.length > 0;
   const items = showingHistory ? history : suggestions;
-  const visible = useMemo(
-    () => open && items.length > 0,
-    [open, items],
-  );
+  const visible = useMemo(() => open && items.length > 0, [open, items]);
 
   const choose = (s: string) => {
     onChange(s);
@@ -193,6 +190,7 @@ export function SearchAutocomplete({
         placeholder={placeholder}
         autoComplete="off"
         role="combobox"
+        aria-label={pick("Ürün ara", "Search for a product")}
         aria-expanded={visible}
         aria-autocomplete="list"
         className={inputClassName}
@@ -201,7 +199,7 @@ export function SearchAutocomplete({
         <div className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
           {showingHistory && (
             <div className="flex items-center justify-between px-3 py-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-              <span>Son aramalar</span>
+              <span>{t("Son aramalar")}</span>
               <button
                 type="button"
                 onMouseDown={(e) => {
@@ -210,7 +208,7 @@ export function SearchAutocomplete({
                 }}
                 className="text-[11px] normal-case tracking-normal hover:text-foreground"
               >
-                Temizle
+                {t("Temizle")}
               </button>
             </div>
           )}
@@ -233,15 +231,13 @@ export function SearchAutocomplete({
                   }}
                   className="flex-1 truncate py-2 text-left"
                 >
-                  {showingHistory && (
-                    <span className="mr-2 text-muted-foreground">↻</span>
-                  )}
+                  {showingHistory && <span className="mr-2 text-muted-foreground">↻</span>}
                   {s}
                 </button>
                 {showingHistory && (
                   <button
                     type="button"
-                    aria-label={`${s} kaydını sil`}
+                    aria-label={pick(`${s} kaydını sil`, `Remove ${s} from search history`)}
                     onMouseDown={(e) => {
                       e.preventDefault();
                       removeHistory(s);

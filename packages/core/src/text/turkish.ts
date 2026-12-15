@@ -68,7 +68,7 @@ export function tokenizeTurkish(query: string): string[] {
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+    .filter((t) => (t.length >= 2 || /^\d$/.test(t)) && !STOP_WORDS.has(t));
 }
 
 const TURKISH_PROVINCES: readonly string[] = [

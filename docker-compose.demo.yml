@@ -1,0 +1,16 @@
+# Explicit opt-in: synthetic demonstration catalog, never live inventory.
+services:
+  ucuzubul-api:
+    environment:
+      FIRECRAWL_API_KEY: ""
+      UCUZUBUL_SEARCH_MODE: ""
+      UCUZUBUL_CATALOG_FILE: /demo/catalog.json
+    volumes:
+      - ./examples/catalog/sample-catalog.json:/demo/catalog.json:ro
+  ucuzubul-mcp:
+    environment:
+      FIRECRAWL_API_KEY: ""
+      UCUZUBUL_SEARCH_MODE: ""
+      UCUZUBUL_CATALOG_FILE: /demo/catalog.json
+    volumes:
+      - ./examples/catalog/sample-catalog.json:/demo/catalog.json:ro

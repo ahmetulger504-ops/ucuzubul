@@ -146,7 +146,12 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family:
+      "Manrope",
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 }

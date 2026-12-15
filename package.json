@@ -12,6 +12,8 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
+    "build:demo": "vite build --config vite.demo.config.mjs",
+    "preview:demo": "vite preview --config vite.demo.config.mjs",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
@@ -24,12 +26,12 @@
     "mcp:http": "node --env-file-if-exists=.env --import tsx packages/mcp/src/cli.ts --http",
     "api:start": "node --env-file-if-exists=.env --import tsx packages/api/src/cli.ts",
     "benchmark": "tsx benchmarks/run-benchmarks.ts",
-    "test:offline": "node scripts/compile-core-offline.cjs && node --test tests/reliability.offline.test.mjs"
+    "test:offline": "node scripts/compile-core-offline.cjs && node --test tests/reliability.offline.test.mjs tests/sdk.offline.test.mjs tests/expanded.offline.test.mjs tests/security.expanded.offline.test.mjs tests/sdk.expanded.offline.test.mjs tests/regions.offline.test.mjs tests/regional-verification.offline.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
     "@mendable/firecrawl-js": "^4.30.0",
-    "@ucuzubul/core": "0.3.0-rc.1",
+    "@ucuzubul/core": "0.3.0-rc.2",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-aspect-ratio": "^1.1.8",

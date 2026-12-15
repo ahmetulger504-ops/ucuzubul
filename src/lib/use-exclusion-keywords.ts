@@ -40,23 +40,20 @@ export function useExclusionKeywords() {
     write(next);
   }, []);
 
-  const add = useCallback(
-    (raw: string) => {
-      const parts = raw
-        .split(/[,\n]/)
-        .map((s) => s.trim().toLowerCase())
-        .filter((s) => s.length >= 2 && s.length <= 40);
-      if (parts.length === 0) return;
-      setKeywords((prev) => {
-        const set = new Set(prev);
-        for (const p of parts) set.add(p);
-        const next = Array.from(set);
-        write(next);
-        return next;
-      });
-    },
-    [],
-  );
+  const add = useCallback((raw: string) => {
+    const parts = raw
+      .split(/[,\n]/)
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.length >= 2 && s.length <= 40);
+    if (parts.length === 0) return;
+    setKeywords((prev) => {
+      const set = new Set(prev);
+      for (const p of parts) set.add(p);
+      const next = Array.from(set);
+      write(next);
+      return next;
+    });
+  }, []);
 
   const remove = useCallback((k: string) => {
     setKeywords((prev) => {

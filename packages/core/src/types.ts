@@ -1,13 +1,35 @@
 /**
- * Supported Turkish second-hand marketplaces.
+ * Supported regional second-hand marketplace adapters.
  */
-export type MarketplaceSource = "sahibinden" | "dolap" | "letgo" | "gardrops";
+export type MarketplaceSource =
+  | "sahibinden"
+  | "dolap"
+  | "letgo"
+  | "gardrops"
+  | "kleinanzeigen"
+  | "leboncoin"
+  | "wallapop"
+  | "subito"
+  | "marktplaats"
+  | "ebay_uk"
+  | "gumtree"
+  | "ebay_us"
+  | "mercari_us";
 
 export const ALL_MARKETPLACE_SOURCES: readonly MarketplaceSource[] = [
   "sahibinden",
   "dolap",
   "letgo",
   "gardrops",
+  "kleinanzeigen",
+  "leboncoin",
+  "wallapop",
+  "subito",
+  "marktplaats",
+  "ebay_uk",
+  "gumtree",
+  "ebay_us",
+  "mercari_us",
 ] as const;
 
 export const SOURCE_LABEL: Record<MarketplaceSource, string> = {
@@ -15,6 +37,15 @@ export const SOURCE_LABEL: Record<MarketplaceSource, string> = {
   dolap: "Dolap",
   letgo: "Letgo",
   gardrops: "Gardrops",
+  kleinanzeigen: "Kleinanzeigen",
+  leboncoin: "Leboncoin",
+  wallapop: "Wallapop",
+  subito: "Subito",
+  marktplaats: "Marktplaats",
+  ebay_uk: "eBay UK",
+  gumtree: "Gumtree",
+  ebay_us: "eBay US",
+  mercari_us: "Mercari US",
 };
 
 export const SOURCE_DOMAIN: Record<MarketplaceSource, string> = {
@@ -22,6 +53,15 @@ export const SOURCE_DOMAIN: Record<MarketplaceSource, string> = {
   dolap: "dolap.com",
   letgo: "letgo.com",
   gardrops: "gardrops.com",
+  kleinanzeigen: "kleinanzeigen.de",
+  leboncoin: "leboncoin.fr",
+  wallapop: "es.wallapop.com",
+  subito: "subito.it",
+  marktplaats: "marktplaats.nl",
+  ebay_uk: "ebay.co.uk",
+  gumtree: "gumtree.com",
+  ebay_us: "ebay.com",
+  mercari_us: "mercari.com",
 };
 
 export type DefectSeverity = "critical" | "major" | "minor";
@@ -86,6 +126,8 @@ export interface Listing {
   source: MarketplaceSource;
   title: string;
   priceTL: number | null;
+  /** Explicit price in original foreign currency; never interpreted as TRY. */
+  originalPrice?: { amount: number; currency: "EUR" | "USD" | "GBP" };
   city: string | null;
   imageUrl: string | null;
   url: string;
@@ -102,6 +144,8 @@ export interface Listing {
   priceSource: PriceExtractionResult["source"];
   matchScore: number;
   matchedTokens: string[];
+  variantMismatch?: boolean;
+  mismatchReasons?: string[];
   freshnessStatus: FreshnessStatus;
   availabilityStatus: AvailabilityStatus;
   ageDays: number | null;
@@ -110,13 +154,14 @@ export interface Listing {
   /** Retrieval provenance; never implies verified inventory or seller identity. */
   evidence?: {
     provider: string;
-    inputType: "search_result" | "provider_scrape" | "provided_text";
+    inputType: "search_result" | "provider_scrape" | "provided_text" | "index_lead";
     publishedTime?: string | null;
     inventoryVerified: false;
   };
 }
 
 export interface SourceTelemetry {
+  provider?: string;
   apiCalls: number;
   cacheHit: boolean;
   escalated: boolean;
@@ -135,6 +180,7 @@ export interface SourceResult {
 }
 
 export interface SearchTelemetry {
+  configuredProvider?: string;
   totalApiCalls: number;
   cacheHits: number;
   coalesced: boolean;
@@ -146,6 +192,7 @@ export interface SearchTelemetry {
 
 export interface SearchResponse {
   query: string;
+  country?: string;
   status?: "ok" | "partial" | "unavailable";
   results: SourceResult[];
   telemetry?: SearchTelemetry;
@@ -154,6 +201,7 @@ export interface SearchResponse {
 
 export interface SearchOptions {
   query: string;
+  country?: string;
   sources?: MarketplaceSource[];
   limitPerSource?: number;
   useCache?: boolean;

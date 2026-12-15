@@ -16,6 +16,14 @@ const SOLD_PATTERNS: readonly string[] = [
   "stokta yok",
   "tukendi",
   "ilan bulunamadi",
+  "sold out",
+  "out of stock",
+  "listing ended",
+  "artikel verkauft",
+  "annonce vendue",
+  "articulo vendido",
+  "articolo venduto",
+  "niet meer beschikbaar",
 ];
 
 const RESERVED_PATTERNS: readonly string[] = ["rezerve", "rezervedir", "kapora alindi"];
@@ -24,6 +32,15 @@ const SOURCE_LISTING_PATTERNS: Record<MarketplaceSource, RegExp> = {
   sahibinden: /\/ilan\/.+/i,
   dolap: /\/urun\/.+/i,
   letgo: /\/(?:item|i)\/.+/i,
+  kleinanzeigen: /\/s-anzeige\/.+\/\d+-\d+-\d+\/?$/i,
+  leboncoin: /\/ad\/[^/]+\/\d+\/?$/i,
+  wallapop: /\/item\/.+-\d+\/?$/i,
+  subito: /\/[^/]+\/[^/]+-\d+\.htm$/i,
+  marktplaats: /\/v\/.+\/m\d+[^/]*$/i,
+  ebay_uk: /\/itm\/(?:[^/]+\/)?\d{9,}\/?$/i,
+  gumtree: /\/p\/[^/]+\/[^/]+\/\d+\/?$/i,
+  ebay_us: /\/itm\/(?:[^/]+\/)?\d{9,}\/?$/i,
+  mercari_us: /\/us\/item\/m\d+\/?$/i,
   gardrops: /\/(?:kadin|erkek|unisex|cocuk|urun)\/.+|-\d{5,}/i,
 };
 
@@ -177,7 +194,7 @@ export async function verifyLiveAvailability(
   allowedDomains: readonly string[],
   options?: { timeoutMs?: number; fetchFn?: typeof fetch },
 ): Promise<{ status: AvailabilityStatus; httpStatus: number | null; note: string }> {
-  const safe = sanitizeExternalUrl(url, allowedDomains);
+  const safe = allowedDomains.length ? sanitizeExternalUrl(url, allowedDomains) : null;
   if (!safe) {
     return { status: "non_listing_page", httpStatus: null, note: "Disallowed or invalid URL" };
   }
@@ -214,7 +231,7 @@ export async function verifyLiveAvailability(
     return {
       status: "unknown",
       httpStatus: null,
-      note: err instanceof Error ? err.message : "Live check failed",
+      note: "Live check failed or timed out",
     };
   } finally {
     clearTimeout(timer);

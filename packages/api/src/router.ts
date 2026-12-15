@@ -1,3 +1,19 @@
+import { createOfficialOffersService, OfficialOfferSearchSchema } from "./official-offers.js";
+import {
+  createProductFeedStore,
+  ProductFeedImportSchema,
+  ProductFeedForgetSchema,
+  validFeedImportToken,
+} from "./product-feed.js";
+import { compareNewAndUsed, discoverMarketplaces, estimateLandedCost } from "@ucuzubul/core";
+import { ConditionCompareSchema, DiscoverySchema, LandedCostSchema } from "./commerce-schema.js";
+import { sourceRegion, extractForeignPrice, regionalPrice, type Region } from "@ucuzubul/core";
+import {
+  OpenPricesProvider,
+  parseProductJsonLd,
+  analyzeListingLocally,
+  FrenchFuelProvider,
+} from "@ucuzubul/core";
 import { timingSafeEqual } from "node:crypto";
 import {
   MarketplaceSearchEngine,
@@ -27,7 +43,21 @@ import {
 import { z } from "zod";
 import { buildOpenApiSpec } from "./openapi.js";
 
-const SourceEnum = z.enum(["sahibinden", "dolap", "letgo", "gardrops"]);
+const SourceEnum = z.enum([
+  "sahibinden",
+  "dolap",
+  "letgo",
+  "gardrops",
+  "kleinanzeigen",
+  "leboncoin",
+  "wallapop",
+  "subito",
+  "marktplaats",
+  "ebay_uk",
+  "gumtree",
+  "ebay_us",
+  "mercari_us",
+]);
 
 const ListingBodySchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -40,6 +70,7 @@ const ListingBodySchema = z.object({
 });
 
 const SearchSchema = z.object({
+  country: z.enum(["TR", "DE", "FR", "ES", "IT", "NL", "GB", "US"]).optional(),
   query: z.string().trim().min(2).max(120),
   sources: z.array(SourceEnum).min(1).max(4).optional(),
   mode: z.enum(["safe", "all"]).default("safe"),
@@ -110,7 +141,7 @@ const AlternativesSchema = z.object({
 
 const TrackerSchema = z.object({
   action: z.enum(["watch", "check", "list", "history", "remove"]),
-  idOrQuery: z.string().trim().min(2).max(120).optional(),
+  idOrQuery: z.string().trim().min(2).max(256).optional(),
   query: z.string().trim().min(2).max(120).optional(),
   sources: z.array(SourceEnum).min(1).max(4).optional(),
   targetPriceTL: z.number().positive().max(500_000_000).nullable().optional(),
@@ -129,7 +160,12 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
     input.priceTL !== undefined && input.priceTL !== null
       ? { priceTL: input.priceTL, confidence: 0.5, source: "title" as const }
       : extractPriceTLDetailed({ title: cleanTitle.text, description: cleanDesc.text });
-  const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`);
+  const region = sourceRegion(input.source);
+  const foreign = region !== undefined && region !== "TR";
+  const originalPrice = foreign
+    ? extractForeignPrice(cleanTitle.text, cleanDesc.text, region)
+    : undefined;
+  const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`, region);
   const freshness = input.url
     ? evaluateFreshness({
         source: input.source,
@@ -152,8 +188,9 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
       deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
     source: input.source,
     title: cleanTitle.text || "(No title)",
-    priceTL: price.priceTL,
-    city: input.city ?? extractCity(cleanTitle.text, cleanDesc.text),
+    priceTL: foreign ? null : price.priceTL,
+    ...(originalPrice ? { originalPrice } : {}),
+    city: input.city ?? (foreign ? null : extractCity(cleanTitle.text, cleanDesc.text)),
     imageUrl: null,
     url: canonicalUrl,
     canonicalUrl,
@@ -165,8 +202,8 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
     negatedDefectTerms: defects.negatedTerms,
     defectSeverity: defects.severity,
     conditionGrade: defects.conditionGrade,
-    priceConfidence: price.confidence,
-    priceSource: price.source,
+    priceConfidence: foreign ? (originalPrice ? 0.55 : 0) : price.confidence,
+    priceSource: foreign ? "none" : price.source,
     matchScore: 1,
     matchedTokens: [],
     freshnessStatus: freshness.freshnessStatus,
@@ -191,6 +228,11 @@ function tokensEqual(a: string, b: string): boolean {
 }
 
 export interface ApiHandlerOptions {
+  productFeedImportToken?: string;
+  productFeedFile?: string;
+  productFeedStore?: ReturnType<typeof createProductFeedStore>;
+  openPrices?: Pick<OpenPricesProvider, "lookup">;
+  frFuel?: Pick<FrenchFuelProvider, "lookup">;
   engine?: MarketplaceSearchEngine;
   tracker?: PriceTracker;
   provider?: SearchProvider;
@@ -211,7 +253,15 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
     options?.engine ??
     new MarketplaceSearchEngine(options?.provider ? { provider: options.provider } : undefined);
   const tracker = options?.tracker ?? new PriceTracker();
+  const openPrices = options?.openPrices ?? new OpenPricesProvider();
+  const frFuel = options?.frFuel ?? new FrenchFuelProvider();
   const apiToken = options?.apiToken ?? process.env.UCUZUBUL_API_TOKEN;
+  const officialOffers = createOfficialOffersService({ apiToken });
+  const feedStore =
+    options?.productFeedStore ??
+    createProductFeedStore(options?.productFeedFile ?? process.env.UCUZUBUL_PRODUCT_FEED_FILE);
+  const feedImportToken =
+    options?.productFeedImportToken ?? process.env.UCUZUBUL_PRODUCT_FEED_IMPORT_TOKEN ?? "";
   const corsOrigin = options?.corsOrigin ?? process.env.UCUZUBUL_CORS_ORIGIN ?? "";
   const rateLimiter = new TokenBucketRateLimiter({
     capacity: options?.rateLimitBurst ?? 60,
@@ -224,10 +274,11 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
       ? { "access-control-allow-origin": corsOrigin, vary: "Origin" }
       : {}),
     "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
-    "access-control-allow-headers": "Content-Type, Authorization",
+    "access-control-allow-headers": "Content-Type, Authorization, X-Product-Feed-Import-Token",
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
   });
 
   const json = (status: number, body: unknown, extraHeaders?: Record<string, string>) =>
@@ -237,12 +288,28 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
     });
 
   async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
-    const raw = await req.text();
-    if (Buffer.byteLength(raw, "utf-8") > MAX_BODY_BYTES) {
-      throw new UcuzuBulError("INVALID_INPUT", "Request body exceeds 512KB limit.", {
-        statusCode: 413,
-      });
+    const reader = req.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (reader) {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_BODY_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            throw new UcuzuBulError("INVALID_INPUT", "Request body exceeds 512KB limit.", {
+              statusCode: 413,
+            });
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
     }
+    const raw = Buffer.concat(chunks).toString("utf-8");
     let parsedJson: unknown;
     try {
       parsedJson = raw ? JSON.parse(raw) : {};
@@ -304,16 +371,184 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         }
       }
 
+      if (path === "/v1/products/official-offers" && req.method === "POST") {
+        const result = await officialOffers(await parseBody(req, OfficialOfferSearchSchema));
+        return json(result.status, result.body);
+      }
+      if (
+        path === "/v1/product-feeds/import" ||
+        path === "/v1/product-feeds/search" ||
+        path === "/v1/product-feeds/forget"
+      ) {
+        if (!apiToken?.trim())
+          return json(403, {
+            error: true,
+            code: "FORBIDDEN",
+            message: "Feed storage requires API authentication.",
+          });
+        if ((path.endsWith("/import") || path.endsWith("/forget")) && req.method === "POST") {
+          if (
+            !feedImportToken ||
+            feedImportToken === apiToken.trim() ||
+            !validFeedImportToken(req.headers.get("x-product-feed-import-token"), feedImportToken)
+          ) {
+            return json(403, {
+              error: true,
+              code: "FORBIDDEN",
+              message: "Separate feed import token required.",
+            });
+          }
+          if (path.endsWith("/forget")) {
+            const { source } = await parseBody(req, ProductFeedForgetSchema);
+            return json(200, await feedStore.forget(source));
+          }
+          return json(201, await feedStore.import(await parseBody(req, ProductFeedImportSchema)));
+        }
+        if (path.endsWith("/search") && req.method === "GET")
+          return json(200, await feedStore.search(url.searchParams));
+        return json(405, {
+          error: true,
+          code: "METHOD_NOT_ALLOWED",
+          message: "Unsupported feed route method.",
+        });
+      }
+      if (path === "/v1/products/fuel-prices" && req.method === "POST") {
+        const body = await parseBody(
+          req,
+          z.object({
+            postcode: z
+              .string()
+              .trim()
+              .regex(/^\d{5}$/),
+            fuel: z.enum(["gazole", "sp95", "sp98", "e10", "e85", "gplc"]),
+          }),
+        );
+        try {
+          return json(200, {
+            ...(await frFuel.lookup(body.postcode, body.fuel)),
+            inventoryVerified: false,
+          });
+        } catch (error) {
+          if (error instanceof RangeError)
+            throw new UcuzuBulError("INVALID_INPUT", "Invalid French postcode or fuel.");
+          return json(503, {
+            status: "unavailable",
+            provider: "fr-government-fuel",
+            inventoryVerified: false,
+          });
+        }
+      }
+      if (path === "/v1/products/observed-prices" && req.method === "POST") {
+        const body = await parseBody(
+          req,
+          z.object({
+            barcode: z
+              .string()
+              .trim()
+              .regex(/^(?:\d{8}|\d{12,14})$/),
+            country: z
+              .string()
+              .regex(/^[A-Za-z]{2}$/)
+              .optional(),
+          }),
+        );
+        try {
+          return json(200, {
+            ...(await openPrices.lookup(body.barcode, body.country)),
+            inventoryVerified: false,
+          });
+        } catch (error) {
+          if (error instanceof RangeError)
+            throw new UcuzuBulError("INVALID_INPUT", "Invalid barcode or country.");
+          return json(503, {
+            status: "unavailable",
+            provider: "open-prices",
+            inventoryVerified: false,
+          });
+        }
+      }
+      if (path === "/v1/products/json-ld" && req.method === "POST") {
+        const { html } = await parseBody(req, z.object({ html: z.string().min(1).max(240_000) }));
+        return json(200, {
+          inputType: "provided_html",
+          inventoryVerified: false,
+          products: parseProductJsonLd(html),
+        });
+      }
+      if (path === "/v1/listings/local-ai" && req.method === "POST") {
+        const body = await parseBody(
+          req,
+          z.object({
+            title: z.string().trim().min(1).max(300),
+            description: z.string().max(1200),
+            target: z.enum(["tr", "en"]),
+          }),
+        );
+        const analysis = await analyzeListingLocally(body, body.target);
+        return analysis
+          ? json(200, { analysis, inventoryVerified: false })
+          : json(503, { status: "unavailable", model: "gemma4:12b" });
+      }
+      if (path === "/v1/commerce/marketplaces" && req.method === "POST") {
+        const body = await parseBody(req, DiscoverySchema);
+        return json(200, {
+          country: body.country,
+          candidates: discoverMarketplaces(body.country),
+          publicPriceFeeds:
+            body.country === "FR"
+              ? [
+                  {
+                    provider: "fr-government-fuel",
+                    sector: "fuel",
+                    requiresProviderApiKey: false,
+                    endpoint: "/v1/products/fuel-prices",
+                    inventoryVerified: false,
+                  },
+                ]
+              : [],
+        });
+      }
+      if (path === "/v1/commerce/landed-cost" && req.method === "POST") {
+        const body = await parseBody(req, LandedCostSchema);
+        return json(200, {
+          ...estimateLandedCost(body),
+          evidenceBasis: "caller_supplied_not_independently_verified",
+        });
+      }
+      if (path === "/v1/commerce/compare-conditions" && req.method === "POST") {
+        const body = await parseBody(req, ConditionCompareSchema);
+        return json(200, {
+          ...compareNewAndUsed(body.modelKey, body.currency, body.offers),
+          evidenceBasis: "caller_supplied_not_independently_verified",
+        });
+      }
+
       if (path === "/v1/search" && req.method === "POST") {
         const body = await parseBody(req, SearchSchema);
+        if (
+          body.minPriceTL !== undefined &&
+          body.maxPriceTL !== undefined &&
+          body.minPriceTL > body.maxPriceTL
+        ) {
+          throw new UcuzuBulError("INVALID_INPUT", "Minimum price must not exceed maximum price.");
+        }
         const searchRes = await engine.search({
           query: body.query,
+          country: body.country,
           sources: body.sources,
           limitPerSource: body.limitPerSource,
           maxApiCalls: body.maxApiCalls,
           useCache: body.useCache,
           verifyFreshness: body.verifyFreshness,
         });
+        if (
+          searchRes.country !== "TR" &&
+          (body.minPriceTL !== undefined || body.maxPriceTL !== undefined || body.city)
+        )
+          throw new UcuzuBulError(
+            "INVALID_INPUT",
+            "TRY price and Turkish city filters require country TR.",
+          );
         let listings = searchRes.results.flatMap((r) => r.listings);
         if (body.mode === "safe") listings = listings.filter((l) => !l.hasDefect);
         if (body.minPriceTL !== undefined) {
@@ -328,11 +563,13 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         }
         listings.sort(
           (a, b) =>
-            (a.priceTL ?? Number.POSITIVE_INFINITY) - (b.priceTL ?? Number.POSITIVE_INFINITY),
+            (regionalPrice(a, (searchRes.country ?? "TR") as Region) ?? Number.POSITIVE_INFINITY) -
+            (regionalPrice(b, (searchRes.country ?? "TR") as Region) ?? Number.POSITIVE_INFINITY),
         );
         const marketEstimate = estimateMarketValue(listings, { query: body.query });
         return json(200, {
           query: searchRes.query,
+          country: searchRes.country,
           status: searchRes.status,
           mode: body.mode,
           totalCount: listings.length,
@@ -438,7 +675,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
           benchmark = res.results.flatMap((r) => r.listings);
         }
         const marketEstimate = estimateMarketValue(benchmark, {
-          query: body.query ?? target.title,
+          query: body.query ?? "",
         });
         const risk = assessListingRisk(target, marketEstimate);
         const deal = calculateDealScore(target, marketEstimate, risk);
@@ -451,7 +688,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         let marketEstimate;
         if (body.benchmarkListings && body.benchmarkListings.length > 0) {
           marketEstimate = estimateMarketValue(body.benchmarkListings.map(hydrateListing), {
-            query: body.query ?? target.title,
+            query: body.query ?? "",
           });
         } else if (body.query) {
           const res = await engine.search({
@@ -549,7 +786,12 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
       }
 
       if (path.startsWith("/v1/tracker/") && req.method === "DELETE") {
-        const id = decodeURIComponent(path.slice("/v1/tracker/".length));
+        let id: string;
+        try {
+          id = decodeURIComponent(path.slice("/v1/tracker/".length));
+        } catch {
+          throw new UcuzuBulError("INVALID_INPUT", "Malformed watch ID.");
+        }
         if (!id) throw new UcuzuBulError("INVALID_INPUT", "Watch ID is required.");
         return json(200, await tracker.remove(id));
       }

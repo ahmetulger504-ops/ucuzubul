@@ -1,0 +1,50 @@
+name: Publish keyless documentation demo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ucuzubul-github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Build and verify the browser-only demo
+        run: |
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+          npm run build:demo
+          node scripts/smoke-static-demo.mjs
+      - name: Record tested source revision
+        run: |
+          node --input-type=module -e 'import { writeFileSync } from "node:fs"; const s=process.env.GITHUB_SHA; if(!/^[a-f0-9]{40}$/.test(s??"")) throw Error("Invalid revision"); writeFileSync("dist/demo/release-source.json", JSON.stringify({commit:s}));'
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/demo
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the verified static demo
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,3 +1,4 @@
+import { sourceRegion } from "../regions.js";
 import { isListingDetailUrl } from "../intelligence/freshness.js";
 import type { RawSearchDocument, SearchProvider } from "../providers/search-provider.js";
 import { SOURCE_DOMAIN, SOURCE_LABEL, type MarketplaceSource } from "../types.js";
@@ -56,6 +57,7 @@ class StandardSearchMarketplaceAdapter implements MarketplaceAdapter {
     return provider.search({
       query: queryPlan.primaryQuery,
       limit: queryPlan.perQueryLimit,
+      country: sourceRegion(this.source),
       signal,
     });
   }
@@ -71,6 +73,7 @@ class StandardSearchMarketplaceAdapter implements MarketplaceAdapter {
     return provider.search({
       query: fallbackQuery,
       limit: queryPlan.perQueryLimit,
+      country: sourceRegion(this.source),
       signal,
     });
   }
@@ -121,6 +124,42 @@ export class AdapterRegistry {
       new DolapAdapter(),
       new LetgoAdapter(),
       new GardropsAdapter(),
+      new StandardSearchMarketplaceAdapter("kleinanzeigen", {
+        primaryModifiers: "(gebraucht OR Preis)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("leboncoin", {
+        primaryModifiers: "(occasion OR prix)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("wallapop", {
+        primaryModifiers: "(segunda mano OR precio)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("subito", {
+        primaryModifiers: "(usato OR prezzo)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("marktplaats", {
+        primaryModifiers: "(tweedehands OR prijs)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("ebay_uk", {
+        primaryModifiers: "(used OR pre-owned)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("gumtree", {
+        primaryModifiers: "(used OR price)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("ebay_us", {
+        primaryModifiers: "(used OR pre-owned)",
+        fallbackModifiers: [""],
+      }),
+      new StandardSearchMarketplaceAdapter("mercari_us", {
+        primaryModifiers: "(used OR price)",
+        fallbackModifiers: [""],
+      }),
     ];
     for (const adapter of defaults) {
       this.register(adapter);

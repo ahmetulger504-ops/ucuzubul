@@ -1,0 +1,31 @@
+# The only search engine is an operator-owned CI fixture container.
+use_default_settings:
+  engines:
+    keep_only:
+      - ucuzubulfixture
+server:
+  bind_address: "0.0.0.0"
+  secret_key: "synthetic-ci-only-not-a-production-secret"
+  limiter: false
+  public_instance: false
+search:
+  autocomplete: ""
+  favicon_resolver: ""
+  formats:
+    - html
+    - json
+outgoing:
+  request_timeout: 3.0
+  max_request_timeout: 5.0
+engines:
+  - name: ucuzubulfixture
+    engine: json_engine
+    # The sole HTTP endpoint lives on the internal CI Docker network.
+    enable_http: true
+    shortcut: ulfixture
+    categories: general
+    search_url: "http://fixture:8080/search?q={query}"
+    results_query: results
+    url_query: url
+    title_query: title
+    content_query: content

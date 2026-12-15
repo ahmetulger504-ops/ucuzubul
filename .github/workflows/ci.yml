@@ -11,14 +11,14 @@ jobs:
     name: Build, Typecheck, Test & Benchmark
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 
       - name: Build workspace packages
         run: npm run build:packages
@@ -32,11 +32,23 @@ jobs:
       - name: Run offline reliability regression suite
         run: npm run test:offline
 
-      - name: Run ESLint on core, MCP, API, SDK, and tests
-        run: npx eslint packages/core/src packages/mcp/src packages/api/src packages/sdk-ts/src tests benchmarks
+      - name: Run zero-warning ESLint on the whole project
+        run: npx eslint . --max-warnings=0
 
+      - name: Check formatting
+        run: npx prettier --check .
       - name: Build TanStack Start web app
         run: npm run build
+
+      - name: Build and verify the static keyless demo
+        run: |
+          npm run build:demo
+          node scripts/smoke-static-demo.mjs
+
+      - name: Verify loopback REST and MCP plus credit guard
+        run: |
+          node scripts/run-local-e2e.mjs
+          node --test tests/live-budget.test.mjs
 
       - name: Run deterministic benchmarks
         run: npm run benchmark
@@ -45,9 +57,9 @@ jobs:
     name: Python SDK Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -55,17 +67,44 @@ jobs:
         run: python -m unittest discover -s packages/sdk-py/tests -v
 
   docker:
-    name: Docker Image Build Check
+    name: Docker Build & Runtime Smoke Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
 
       - name: Build Docker image (no push)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: false
-          load: false
-          tags: ucuzubul:ci
+          load: true
+          tags: ucuzubul:local
+
+      - name: Start API and MCP using synthetic demo catalog
+        env:
+          UCUZUBUL_API_TOKEN: ci-offline-api-token
+          UCUZUBUL_MCP_TOKEN: ci-offline-mcp-token
+        run: docker compose -f docker-compose.yml -f docker-compose.demo.yml up --no-build --wait --wait-timeout 120
+
+      - name: Verify API and MCP behavior, authentication and tracker persistence
+        env:
+          UCUZUBUL_API_TOKEN: ci-offline-api-token
+          UCUZUBUL_MCP_TOKEN: ci-offline-mcp-token
+        run: |
+          node scripts/api-smoke.mjs
+          docker compose -f docker-compose.yml -f docker-compose.demo.yml restart ucuzubul-api
+          node scripts/api-smoke.mjs --verify-persistence
+          docker compose -f docker-compose.yml -f docker-compose.demo.yml exec -T ucuzubul-mcp node --input-type=module - < scripts/mcp-smoke.mjs
+
+      - name: Stop smoke-test containers
+        if: always()
+        env:
+          UCUZUBUL_API_TOKEN: ci-offline-api-token
+          UCUZUBUL_MCP_TOKEN: ci-offline-mcp-token
+        run: docker compose -f docker-compose.yml -f docker-compose.demo.yml down -v

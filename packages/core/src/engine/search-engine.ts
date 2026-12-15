@@ -1,7 +1,9 @@
+import { isRegion, regionSources, sourceRegion } from "../regions.js";
 import type { MarketplaceAdapter } from "../adapters/base.js";
 import { AdapterRegistry } from "../adapters/marketplaces.js";
 import { verifyLiveAvailability } from "../intelligence/freshness.js";
 import { CatalogSearchProvider } from "../providers/catalog-provider.js";
+import { createKeylessSearchProvider } from "../providers/keyless-search.js";
 import { FirecrawlSearchProvider } from "../providers/firecrawl-provider.js";
 import type { RawSearchDocument, SearchProvider } from "../providers/search-provider.js";
 import { LruTtlCache } from "../resilience/cache.js";
@@ -55,9 +57,11 @@ export class MarketplaceSearchEngine {
   constructor(config?: SearchEngineConfig) {
     this.provider =
       config?.provider ??
-      (typeof process !== "undefined" && process.env.UCUZUBUL_CATALOG_FILE
-        ? new CatalogSearchProvider(process.env.UCUZUBUL_CATALOG_FILE)
-        : new FirecrawlSearchProvider());
+      (process.env.UCUZUBUL_SEARCH_MODE === "keyless"
+        ? createKeylessSearchProvider()
+        : process.env.UCUZUBUL_CATALOG_FILE
+          ? new CatalogSearchProvider(process.env.UCUZUBUL_CATALOG_FILE)
+          : new FirecrawlSearchProvider());
     this.registry = config?.registry ?? new AdapterRegistry();
     this.cache = new LruTtlCache<SourceResult>({
       maxSize: config?.cacheMaxSize ?? 300,
@@ -154,31 +158,42 @@ export class MarketplaceSearchEngine {
     }
 
     const fetchedAt = new Date().toISOString();
-    const normalizedAll = deduped
-      .map((doc) =>
-        normalizeSearchDocument(doc, {
-          source,
-          domain,
-          query,
-          fetchedAt,
-          requireListingUrl: true,
-          excludeSold: true,
-        }),
-      )
-      .filter((item): item is Listing => item !== null)
-      .map((item): Listing => ({
-        ...item,
-        evidence: {
-          provider: this.provider.name,
-          inputType: "search_result",
-          inventoryVerified: false,
+    const normalizedAll = deduped.flatMap((doc): Listing[] => {
+      const item = normalizeSearchDocument(doc, {
+        source,
+        domain,
+        query,
+        fetchedAt,
+        requireListingUrl: true,
+        excludeSold: true,
+      });
+      if (!item) return [];
+      const lead = doc.retrieval?.inputType === "index_lead";
+      return [
+        {
+          ...item,
+          ...(lead
+            ? {
+                priceTL: null,
+                originalPrice: undefined,
+                priceConfidence: 0,
+                priceSource: "none",
+                availabilityStatus: "unknown",
+              }
+            : {}),
+          evidence: {
+            provider: doc.retrieval?.provider ?? this.provider.name,
+            inputType: lead ? "index_lead" : "search_result",
+            inventoryVerified: false,
+          },
         },
-      }));
+      ];
+    });
 
     // Prioritize priced listings and higher match/price confidence before repost deduplication
     normalizedAll.sort((a, b) => {
-      const aPriced = a.priceTL !== null ? 0 : 1;
-      const bPriced = b.priceTL !== null ? 0 : 1;
+      const aPriced = a.priceTL !== null || a.originalPrice ? 0 : 1;
+      const bPriced = b.priceTL !== null || b.originalPrice ? 0 : 1;
       if (aPriced !== bPriced) return aPriced - bPriced;
       return b.matchScore - a.matchScore;
     });
@@ -246,18 +261,27 @@ export class MarketplaceSearchEngine {
         let apiCalls = 0;
         let escalated = false;
         let lastError: unknown = null;
+        const reserve = () => {
+          if (apiCalls >= options.budget) return false;
+          apiCalls += 1;
+          return true;
+        };
+        const provider: SearchProvider = {
+          name: this.provider.name,
+          search: (params) =>
+            this.provider.search({ ...params, reserveAdditionalRequest: reserve }),
+        };
         const attempt = <T>(fn: (signal: AbortSignal) => Promise<T>) =>
           this.runProtected(source, (signal) => {
-            if (apiCalls >= options.budget) {
+            if (!reserve()) {
               throw new UcuzuBulError("RATE_LIMITED", "Search request budget exhausted.");
             }
-            apiCalls += 1;
             return fn(signal);
           });
 
         try {
           const primaryDocs = await attempt((signal) =>
-            adapter.fetchPrimary(this.provider, plan, signal),
+            adapter.fetchPrimary(provider, plan, signal),
           );
           rawDocs.push(...primaryDocs);
         } catch (err) {
@@ -271,7 +295,7 @@ export class MarketplaceSearchEngine {
           query,
           limit,
         );
-        const pricedCount = listings.filter((l) => l.priceTL !== null).length;
+        const pricedCount = listings.filter((l) => l.priceTL !== null || l.originalPrice).length;
         const minDesiredPriced = Math.min(4, Math.max(2, Math.ceil(limit * 0.2)));
 
         // Adaptive Stage 2 escalation: only run fallback query if primary yielded too few priced items
@@ -279,14 +303,18 @@ export class MarketplaceSearchEngine {
           apiCalls < options.budget &&
           pricedCount < minDesiredPriced &&
           plan.fallbackQueries.length > 0 &&
-          !(lastError instanceof UcuzuBulError && lastError.code === "MISSING_CREDENTIALS")
+          !(
+            lastError instanceof UcuzuBulError &&
+            ["MISSING_CREDENTIALS", "BLOCKED_URL", "RATE_LIMITED"].includes(lastError.code)
+          )
         ) {
           try {
             const fallbackDocs = await attempt((signal) =>
-              adapter.fetchFallback(this.provider, plan, 0, signal),
+              adapter.fetchFallback(provider, plan, 0, signal),
             );
             escalated = true;
             rawDocs.push(...fallbackDocs);
+            lastError = null;
             ({ listings, duplicatesRemoved } = this.dedupeAndNormalize(
               source,
               adapter.domain,
@@ -330,6 +358,11 @@ export class MarketplaceSearchEngine {
             escalated,
             rawCount: rawDocs.length,
             filteredCount: listings.length,
+            provider: listings.length
+              ? [
+                  ...new Set(listings.flatMap((r) => (r.evidence ? [r.evidence.provider] : []))),
+                ].join(", ")
+              : undefined,
             duplicatesRemoved,
             durationMs: Date.now() - start,
           },
@@ -342,7 +375,7 @@ export class MarketplaceSearchEngine {
     );
 
     coalescedHit = loaded.coalesced;
-    let finalResult = loaded.value;
+    let finalResult = structuredClone(loaded.value);
 
     if ((loaded.cacheHit || loaded.coalesced) && finalResult.telemetry) {
       finalResult = {
@@ -356,7 +389,12 @@ export class MarketplaceSearchEngine {
     }
 
     // Optional live availability verification on top candidates
-    if (options.verifyFreshness && finalResult.listings.length > 0) {
+    if (
+      options.verifyFreshness &&
+      this.provider.name !== "authorized_local_catalog" &&
+      this.provider.name !== "keyless_fallback" &&
+      finalResult.listings.length > 0
+    ) {
       const topSlice = finalResult.listings.slice(0, 5);
       const restSlice = finalResult.listings.slice(5);
       const checked = await Promise.all(
@@ -393,14 +431,34 @@ export class MarketplaceSearchEngine {
       throw new UcuzuBulError("INVALID_INPUT", "Query must be between 2 and 120 characters.");
     }
 
+    if (options.country !== undefined && !isRegion(options.country))
+      throw new UcuzuBulError("INVALID_INPUT", "Unsupported country.");
+    const inferred = options.sources?.length ? sourceRegion(options.sources[0]!) : undefined;
+    const region = options.country ?? inferred ?? "TR";
     const sources =
       options.sources && options.sources.length > 0
         ? Array.from(new Set(options.sources))
-        : [...ALL_MARKETPLACE_SOURCES];
-    const limitPerSource = Math.min(100, Math.max(3, options.limitPerSource ?? 25));
+        : regionSources(region);
+    if (
+      sources.some(
+        (source) =>
+          !ALL_MARKETPLACE_SOURCES.includes(source) || !regionSources(region).includes(source),
+      )
+    ) {
+      throw new UcuzuBulError("INVALID_INPUT", "Unknown marketplace source.");
+    }
+    if (
+      options.limitPerSource !== undefined &&
+      (!Number.isInteger(options.limitPerSource) ||
+        options.limitPerSource < 3 ||
+        options.limitPerSource > 100)
+    ) {
+      throw new UcuzuBulError("INVALID_INPUT", "limitPerSource must be an integer from 3 to 100.");
+    }
+    const limitPerSource = options.limitPerSource ?? 25;
     const useCache = options.useCache ?? true;
     const verifyFreshness = options.verifyFreshness ?? false;
-    const maxApiCalls = options.maxApiCalls ?? sources.length * 2;
+    const maxApiCalls = options.maxApiCalls ?? Math.min(32, sources.length * 2);
     if (!Number.isInteger(maxApiCalls) || maxApiCalls < 0 || maxApiCalls > 32) {
       throw new UcuzuBulError("INVALID_INPUT", "maxApiCalls must be an integer from 0 to 32.");
     }
@@ -444,6 +502,7 @@ export class MarketplaceSearchEngine {
     const estimatedLegacyApiCalls = sources.length * LEGACY_VARIANTS_PER_SOURCE;
     return {
       query,
+      country: region,
       results,
       status: results.every((r) => r.error && r.listings.length === 0)
         ? "unavailable"
@@ -458,7 +517,17 @@ export class MarketplaceSearchEngine {
         estimatedLegacyApiCalls,
         apiCallsSaved: Math.max(0, estimatedLegacyApiCalls - totalApiCalls),
         durationMs: Date.now() - start,
-        provider: this.provider.name,
+        provider:
+          this.provider.name === "keyless_fallback"
+            ? [
+                ...new Set(
+                  results.flatMap((r) =>
+                    r.telemetry?.provider ? r.telemetry.provider.split(", ") : [],
+                  ),
+                ),
+              ].join(", ")
+            : this.provider.name,
+        configuredProvider: this.provider.name,
       },
     };
   }

@@ -1,6 +1,6 @@
 {
   "name": "@ucuzubul/core",
-  "version": "0.3.0-rc.1",
+  "version": "0.3.0-rc.2",
   "description": "AI-native Turkish secondhand marketplace intelligence core engine",
   "private": false,
   "type": "module",
@@ -11,6 +11,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./product-feed": {
+      "types": "./dist/providers/product-feed.d.ts",
+      "import": "./dist/providers/product-feed.js",
+      "default": "./dist/providers/product-feed.js"
+    },
+    "./regions": {
+      "types": "./dist/regions.d.ts",
+      "import": "./dist/regions.js",
+      "default": "./dist/regions.js"
     }
   },
   "scripts": {

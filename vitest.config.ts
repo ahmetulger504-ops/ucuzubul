@@ -5,6 +5,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
+      "@ucuzubul/core/product-feed": path.resolve(
+        import.meta.dirname,
+        "packages/core/src/providers/product-feed.ts",
+      ),
       "@ucuzubul/core": path.resolve(import.meta.dirname, "packages/core/src/index.ts"),
       "@ucuzubul/mcp": path.resolve(import.meta.dirname, "packages/mcp/src/index.ts"),
       "@ucuzubul/api": path.resolve(import.meta.dirname, "packages/api/src/index.ts"),

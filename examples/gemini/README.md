@@ -1,7 +1,9 @@
 # Gemini Integration (Gemini CLI & Python SDK)
 
 ## Option A: Gemini CLI MCP Server
+
 Build packages first (`npm run build:packages`), then add to `~/.gemini/settings.json`:
+
 ```json
 {
   "mcpServers": {
@@ -15,9 +17,11 @@ Build packages first (`npm run build:packages`), then add to `~/.gemini/settings
   }
 }
 ```
+
 For offline testing without Firecrawl, set `"UCUZUBUL_CATALOG_FILE": "/ABS/PATH/TO/ucuzubul/examples/catalog/sample-catalog.json"`.
 
 ## Option B: Python SDK Tool Calling
+
 ```bash
 pip install -e packages/sdk-py
 UCUZUBUL_CATALOG_FILE=examples/catalog/sample-catalog.json npm run api:start

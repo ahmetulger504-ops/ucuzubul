@@ -1,5 +1,7 @@
 export interface RawSearchDocument {
   url: string;
+  /** Set only by trusted adapter code; never read this marker from remote JSON. */
+  retrieval?: { provider: string; inputType: "index_lead" };
   title?: string;
   description?: string;
   markdown?: string;
@@ -16,7 +18,10 @@ export interface RawSearchDocument {
 export interface ProviderSearchParams {
   query: string;
   limit: number;
+  country?: string;
   signal?: AbortSignal;
+  /** Reserve an extra upstream attempt, including provider failover. */
+  reserveAdditionalRequest?: () => boolean;
 }
 
 export interface ProviderScrapeParams {

@@ -69,13 +69,19 @@ export function sanitizeUntrustedText(
   for (const rule of INJECTION_RULES) {
     if (rule.pattern.test(cleaned)) {
       detectedPatterns.push(rule.name);
-      cleaned = cleaned.replace(rule.pattern, "[redacted-instruction]");
+      cleaned = cleaned.replace(
+        new RegExp(rule.pattern.source, rule.pattern.flags + "g"),
+        "[redacted-instruction]",
+      );
     }
   }
 
   cleaned = cleaned
+    .replace(/<\/?(?:br|p|div|li)\b[^>]{0,180}>/gi, "\n")
     .replace(/<[^>]{1,200}>/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/ *\n+ */g, "\n")
     .trim();
 
   if (cleaned.length > maxLength) {

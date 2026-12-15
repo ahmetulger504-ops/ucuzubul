@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./regions.js";
 export * from "./text/turkish.js";
 export * from "./security/secrets.js";
 export * from "./security/url-guard.js";
@@ -9,9 +10,11 @@ export * from "./resilience/retry.js";
 export * from "./intelligence/defect-keywords.js";
 export * from "./intelligence/defect-detector.js";
 export * from "./intelligence/price-extractor.js";
+export * from "./intelligence/foreign-price.js";
 export * from "./intelligence/product-matcher.js";
 export * from "./intelligence/freshness.js";
 export * from "./intelligence/market-value.js";
+export * from "./intelligence/eligibility.js";
 export * from "./intelligence/risk-assessment.js";
 export * from "./intelligence/deal-score.js";
 export * from "./intelligence/compare-and-alternatives.js";
@@ -24,3 +27,18 @@ export * from "./adapters/base.js";
 export * from "./adapters/marketplaces.js";
 export * from "./engine/normalize.js";
 export * from "./engine/search-engine.js";
+export * from "./intelligence/listing-translation.js";
+export * from "./commerce/index.js";
+export * from "./providers/keyless-search.js";
+export * from "./providers/self-hosted-search.js";
+export * from "./providers/open-prices.js";
+export * from "./providers/product-jsonld.js";
+export * from "./intelligence/listing-local-ai.js";
+export * from "./providers/fr-fuel.js";
+export * from "./providers/product-feed.js";
+export * from "./providers/approved-catalog-refresh.js";
+export {
+  BestBuyProductsSearchProvider,
+  EbayBrowseSearchProvider,
+} from "./providers/official-retail-search.js";
+export * from "./intelligence/listing-local-comparison.js";

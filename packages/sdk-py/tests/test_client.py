@@ -36,6 +36,14 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         _MockState.calls.append(("GET", self.path, None, self.headers.get("Authorization")))
+        if self.path == "/redirect/health":
+            self.send_response(302)
+            self.send_header("Location", "/health")
+            self.end_headers()
+            return
+        if self.path == "/bad/health":
+            self._send(200, ["not", "an", "object"])
+            return
         if self.path == "/health":
             self._send(200, {"status": "ok"})
             return
@@ -108,6 +116,27 @@ class TestUcuzuBulClient(unittest.TestCase):
             self.assertEqual(deal["deal"]["dealScore"], 82)
             self.assertEqual(client.list_watches()["count"], 1)
             self.assertTrue(client.remove_watch("ps5-all")["removed"])
+
+    def test_redirect_not_followed_with_credentials(self) -> None:
+        client = UcuzuBulClient(base_url=self.base_url + "/redirect", api_token="test-secret")
+        with self.assertRaises(UcuzuBulApiError) as ctx:
+            client.health()
+        self.assertEqual(ctx.exception.status, 302)
+        self.assertEqual(len(_MockState.calls), 1)
+
+    def test_invalid_json_response_is_structured_error(self) -> None:
+        client = UcuzuBulClient(base_url=self.base_url + "/bad")
+        with self.assertRaises(UcuzuBulApiError) as ctx:
+            client.health()
+        self.assertEqual(ctx.exception.code, "INVALID_RESPONSE")
+
+    def test_tracker_mutations_are_not_replayed(self) -> None:
+        _MockState.fail_once = True
+        client = UcuzuBulClient(base_url=self.base_url, api_token="test-secret", max_retries=2)
+        with self.assertRaises(UcuzuBulApiError) as ctx:
+            client.track_price("check", id_or_query="ps5-all")
+        self.assertEqual(ctx.exception.status, 429)
+        self.assertEqual(len(_MockState.calls), 1)
 
     def test_unauthorized_raises_non_retryable_api_error(self) -> None:
         client = UcuzuBulClient(base_url=self.base_url, api_token="wrong-token")

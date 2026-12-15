@@ -1,0 +1,56 @@
+name: SearXNG synthetic runtime
+
+on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - ".github/workflows/searxng-runtime.yml"
+      - "scripts/smoke-searxng-runtime.mjs"
+      - "scripts/fixtures/searxng/**"
+      - "packages/core/**"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  searxng-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Verified linux/amd64 manifest from the upstream SearXNG GHCR package.
+      SEARXNG_IMAGE: ghcr.io/searxng/searxng:2026.12.12-24d2ed53d@sha256:3ef88db494711025b27edfc1139f172ac0963b9672d4bd207420d929594146a8
+      NODE_IMAGE: node:22-bookworm-slim
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Build the actual adapter and fetch runtime images
+        run: |
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+          npm run build --workspace @ucuzubul/core
+          docker pull "$SEARXNG_IMAGE"
+          docker pull "$NODE_IMAGE"
+      - name: Run only against the synthetic fixture on a private Docker network
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f ucuzubul-searxng ucuzubul-searxng-fixture >/dev/null 2>&1 || true; docker network rm ucuzubul-searxng-smoke >/dev/null 2>&1 || true' EXIT
+          docker network create --internal ucuzubul-searxng-smoke
+          test "$(docker network inspect --format '{{.Internal}}' ucuzubul-searxng-smoke)" = true
+          docker run --detach --pull=never --name ucuzubul-searxng-fixture --network ucuzubul-searxng-smoke --network-alias fixture --security-opt no-new-privileges --cap-drop ALL --read-only \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/smoke-searxng-runtime.mjs,dst=/smoke.mjs,readonly" \
+            "$NODE_IMAGE" node /smoke.mjs --fixture
+          docker run --detach --pull=never --name ucuzubul-searxng --network ucuzubul-searxng-smoke --network-alias searxng --security-opt no-new-privileges \
+            --env SEARXNG_SETTINGS_PATH=/settings-fixture.yml \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/fixtures/searxng/settings.yml,dst=/settings-fixture.yml,readonly" \
+            "$SEARXNG_IMAGE"
+          if ! docker run --rm --pull=never --network ucuzubul-searxng-smoke --security-opt no-new-privileges --cap-drop ALL --read-only \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/workspace,readonly" --workdir /workspace \
+            "$NODE_IMAGE" node scripts/smoke-searxng-runtime.mjs; then
+            docker logs --tail 70 ucuzubul-searxng
+            docker logs --tail 20 ucuzubul-searxng-fixture
+            exit 1
+          fi

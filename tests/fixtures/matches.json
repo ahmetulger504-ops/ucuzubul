@@ -1,0 +1,702 @@
+[
+  {
+    "id": "M001",
+    "query": "iPhone 13",
+    "title": "iPhone 13 temiz",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M002",
+    "query": "iPhone 13 Pro",
+    "title": "iPhone 13 Pro 128 GB",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M003",
+    "query": "iPhone 13 128GB",
+    "title": "iPhone 13 128 GB",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M004",
+    "query": "iPhone 13 256 GB",
+    "title": "iPhone 13 256GB",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M005",
+    "query": "iPhone 15 Pro Max",
+    "title": "iPhone 15 Pro Max",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M006",
+    "query": "Samsung S24 Ultra",
+    "title": "Samsung S24 Ultra",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M007",
+    "query": "Vivo X200 Ultra",
+    "title": "Vivo X200 Ultra",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M008",
+    "query": "Pixel 9",
+    "title": "Google Pixel 9",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M009",
+    "query": "Pixel 9 Pro",
+    "title": "Google Pixel 9 Pro",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M010",
+    "query": "PS5 Slim",
+    "title": "PlayStation 5 Slim",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M011",
+    "query": "PlayStation 5 Slim",
+    "title": "PS5 Slim",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M012",
+    "query": "PS4",
+    "title": "PlayStation 4",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M013",
+    "query": "PlayStation 4",
+    "title": "PS4",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M014",
+    "query": "Nintendo Switch OLED",
+    "title": "Nintendo Switch OLED",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M015",
+    "query": "Xbox Series X",
+    "title": "XSX",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M016",
+    "query": "XSX",
+    "title": "Xbox Series X",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M017",
+    "query": "Xbox Series S",
+    "title": "XSS",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M018",
+    "query": "XSS",
+    "title": "Xbox Series S",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M019",
+    "query": "AirPods Pro 2",
+    "title": "Air Pods Pro 2",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M020",
+    "query": "Air Pods Pro 2",
+    "title": "AirPods Pro 2",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M021",
+    "query": "MacBook Air M2",
+    "title": "Mac Book Air M2",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M022",
+    "query": "Mac Book Air M2",
+    "title": "MacBook Air M2",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M023",
+    "query": "RTX 4090",
+    "title": "RTX 4090 ekran kartı",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M024",
+    "query": "RTX 4060 Ti",
+    "title": "RTX 4060 Ti",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M025",
+    "query": "RTX 4070 Super",
+    "title": "RTX 4070 Super",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M026",
+    "query": "RX 7700 XT",
+    "title": "RX 7700 XT",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M027",
+    "query": "Ryzen 5 7500F",
+    "title": "Ryzen 5 7500F",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M028",
+    "query": "Intel i5 12400F",
+    "title": "Intel i5 12400F",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M029",
+    "query": "Dyson V15",
+    "title": "Dyson V15",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M030",
+    "query": "Nikon D5600",
+    "title": "Nikon D5600",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M031",
+    "query": "Canon EOS R6",
+    "title": "Canon EOS R6",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M032",
+    "query": "Sony A7 III",
+    "title": "Sony A7 III",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M033",
+    "query": "iPad Air 5",
+    "title": "iPad Air 5",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M034",
+    "query": "iPad Mini 6",
+    "title": "iPad Mini 6",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M035",
+    "query": "Apple Watch SE",
+    "title": "Apple Watch SE",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M036",
+    "query": "Apple Watch Ultra",
+    "title": "Apple Watch Ultra",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M037",
+    "query": "Redmi Note 13",
+    "title": "Redmi Note 13",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M038",
+    "query": "Poco X6 Pro",
+    "title": "POCO X6 PRO",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M039",
+    "query": "Galaxy A55 5G",
+    "title": "Galaxy A55 5G",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M040",
+    "query": "Samsung S23 FE",
+    "title": "Samsung S23 FE",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M041",
+    "query": "iPhone 13 kılıf",
+    "title": "iPhone 13 kılıf",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M042",
+    "query": "iPhone 13 ekran koruyucu",
+    "title": "iPhone 13 ekran koruyucu",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M043",
+    "query": "iPhone 13 boş kutu",
+    "title": "iPhone 13 boş kutu",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M044",
+    "query": "iPhone 13",
+    "title": "iPhone 13 kılıf hediyeli",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M045",
+    "query": "iPhone 13",
+    "title": "iPhone 13 + şarj kablosu",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M046",
+    "query": "Samsung S24",
+    "title": "Samsung S24 kılıf dahil",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M047",
+    "query": "MacBook Air M1 256GB",
+    "title": "MacBook Air M1 256 GB",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M048",
+    "query": "PS5 Slim 1TB",
+    "title": "PS5 Slim 1 TB",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M049",
+    "query": "RTX 3060 12GB",
+    "title": "RTX 3060 12 GB",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M050",
+    "query": "iPhone 13",
+    "title": "IPHONE 13",
+    "description": "",
+    "expected": true
+  },
+  {
+    "id": "M051",
+    "query": "iPhone 13",
+    "title": "iPhone 12",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M052",
+    "query": "iPhone 13 Pro",
+    "title": "iPhone 13",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M053",
+    "query": "iPhone 13",
+    "title": "iPhone 13 Pro",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M054",
+    "query": "iPhone 13 Pro",
+    "title": "iPhone 13 Pro Max",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M055",
+    "query": "iPhone 13 Pro Max",
+    "title": "iPhone 13 Pro",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M056",
+    "query": "iPhone 13 128GB",
+    "title": "iPhone 13 256GB",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M057",
+    "query": "iPhone 13 256GB",
+    "title": "iPhone 13 128GB",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M058",
+    "query": "iPhone 13 128GB",
+    "title": "iPhone 13",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M059",
+    "query": "Samsung S24 Ultra",
+    "title": "Samsung S24",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M060",
+    "query": "Samsung S24",
+    "title": "Samsung S24 Ultra",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M061",
+    "query": "Samsung S23 FE",
+    "title": "Samsung S23",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M062",
+    "query": "Pixel 9",
+    "title": "Pixel 8",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M063",
+    "query": "Pixel 9 Pro",
+    "title": "Pixel 9",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M064",
+    "query": "Vivo X200 Ultra",
+    "title": "Vivo X200 Pro",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M065",
+    "query": "Vivo X200 Ultra",
+    "title": "Vivo X100 Ultra",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M066",
+    "query": "Poco X6 Pro",
+    "title": "Poco X6",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M067",
+    "query": "RTX 4090",
+    "title": "RTX 4060",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M068",
+    "query": "RTX 4060 Ti",
+    "title": "RTX 4060",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M069",
+    "query": "RTX 4070",
+    "title": "RTX 4070 Super",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M070",
+    "query": "RTX 3060 12GB",
+    "title": "RTX 3060 8GB",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M071",
+    "query": "RX 7700 XT",
+    "title": "RX 7800 XT",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M072",
+    "query": "Ryzen 5 7500F",
+    "title": "Ryzen 5 7600",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M073",
+    "query": "Intel i5 12400F",
+    "title": "Intel i5 12400",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M074",
+    "query": "MacBook Air M2",
+    "title": "MacBook Air M1",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M075",
+    "query": "MacBook Air M2",
+    "title": "MacBook Pro M2",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M076",
+    "query": "MacBook Air M2 256GB",
+    "title": "MacBook Air M2 512GB",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M077",
+    "query": "PS5 Slim",
+    "title": "PS5",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M078",
+    "query": "PS5 Slim",
+    "title": "PS5 Slim Digital",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M079",
+    "query": "PS5",
+    "title": "PS5 Pro",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M080",
+    "query": "PS5",
+    "title": "PS4",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M081",
+    "query": "Nintendo Switch OLED",
+    "title": "Nintendo Switch Lite",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M082",
+    "query": "Xbox Series X",
+    "title": "Xbox Series S",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M083",
+    "query": "AirPods Pro 2",
+    "title": "AirPods Pro 1",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M084",
+    "query": "Apple Watch SE",
+    "title": "Apple Watch Ultra",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M085",
+    "query": "iPad Air 5",
+    "title": "iPad Air 4",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M086",
+    "query": "iPad Mini 6",
+    "title": "iPad Mini 5",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M087",
+    "query": "Dyson V15",
+    "title": "Dyson V12",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M088",
+    "query": "Nikon D5600",
+    "title": "Nikon D5500",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M089",
+    "query": "Canon EOS R6",
+    "title": "Canon EOS R5",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M090",
+    "query": "iPhone 13",
+    "title": "iPhone 13 kılıf",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M091",
+    "query": "iPhone 13",
+    "title": "iPhone 13 ekran koruyucu",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M092",
+    "query": "iPhone 13",
+    "title": "iPhone 13 boş kutu",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M093",
+    "query": "iPhone 13",
+    "title": "iPhone 13 anakart",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M094",
+    "query": "iPhone 13",
+    "title": "iPhone 13 kiralık",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M095",
+    "query": "iPhone 13",
+    "title": "iPhone 13 alınır",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M096",
+    "query": "iPhone 13",
+    "title": "Samsung S24",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M097",
+    "query": "PS5",
+    "title": "PS5 stand",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M098",
+    "query": "AirPods Pro 2",
+    "title": "AirPods Pro 2 kılıf",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M099",
+    "query": "Galaxy A55 5G",
+    "title": "Galaxy A55",
+    "description": "",
+    "expected": false
+  },
+  {
+    "id": "M100",
+    "query": "ve ile",
+    "title": "Herhangi bir ürün",
+    "description": "",
+    "expected": false
+  }
+]

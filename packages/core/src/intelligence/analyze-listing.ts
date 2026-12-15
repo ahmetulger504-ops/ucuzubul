@@ -1,3 +1,6 @@
+import { sourceRegion } from "../regions.js";
+import { extractForeignPrice } from "./foreign-price.js";
+import { deterministicListingId } from "../engine/normalize.js";
 import type { SearchProvider } from "../providers/search-provider.js";
 import { sanitizeUntrustedText } from "../security/sanitizer.js";
 import { assertSafeExternalUrl, sanitizeExternalUrl } from "../security/url-guard.js";
@@ -97,7 +100,7 @@ export async function analyzeListing(
     }
   }
 
-  if (!rawTitle && !rawDescription) {
+  if (!rawTitle && !rawDescription && !rawMarkdown) {
     throw new UcuzuBulError(
       "INVALID_INPUT",
       "Either listing text (title/description) or an allowlisted marketplace URL must be supplied.",
@@ -107,7 +110,16 @@ export async function analyzeListing(
   const cleanTitle = sanitizeUntrustedText(rawTitle, 260);
   const cleanDesc = sanitizeUntrustedText(rawDescription || rawMarkdown, 1200);
   const cleanMd = sanitizeUntrustedText(rawMarkdown, 1800);
+  if (!cleanTitle.text && !cleanDesc.text && !cleanMd.text) {
+    throw new UcuzuBulError("INVALID_INPUT", "Listing has no usable text.");
+  }
 
+  if (
+    input.priceTL != null &&
+    (!Number.isFinite(input.priceTL) || input.priceTL <= 0 || input.priceTL > 500_000_000)
+  ) {
+    throw new UcuzuBulError("INVALID_INPUT", "Invalid listing price.");
+  }
   const priceRes =
     input.priceTL !== undefined && input.priceTL !== null
       ? {
@@ -121,7 +133,12 @@ export async function analyzeListing(
           markdown: cleanMd.text,
         });
 
-  const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`);
+  const region = sourceRegion(source);
+  const foreign = region !== undefined && region !== "TR";
+  const originalPrice = foreign
+    ? extractForeignPrice(cleanTitle.text, cleanDesc.text, region)
+    : undefined;
+  const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}\n${cleanMd.text}`);
   const freshness = canonicalUrl
     ? evaluateFreshness({
         source,
@@ -149,11 +166,12 @@ export async function analyzeListing(
 
   const now = new Date().toISOString();
   const listing: Listing = {
-    id: canonicalUrl ? `${source}-analyzed` : `${source}-manual`,
+    id: deterministicListingId(source, canonicalUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
     source,
     title: cleanTitle.text || "(No title)",
-    priceTL: priceRes.priceTL,
-    city: input.city ?? extractCity(cleanTitle.text, cleanDesc.text),
+    priceTL: foreign ? null : priceRes.priceTL,
+    ...(originalPrice ? { originalPrice } : {}),
+    city: input.city ?? (foreign ? null : extractCity(cleanTitle.text, cleanDesc.text)),
     imageUrl,
     url: canonicalUrl ?? `https://${SOURCE_DOMAIN[source]}`,
     canonicalUrl: canonicalUrl ?? `https://${SOURCE_DOMAIN[source]}`,
@@ -165,8 +183,8 @@ export async function analyzeListing(
     negatedDefectTerms: defects.negatedTerms,
     defectSeverity: defects.severity,
     conditionGrade: defects.conditionGrade,
-    priceConfidence: priceRes.confidence,
-    priceSource: priceRes.source,
+    priceConfidence: foreign ? (originalPrice ? 0.55 : 0) : priceRes.confidence,
+    priceSource: foreign ? "none" : priceRes.source,
     matchScore: 1,
     matchedTokens: [],
     freshnessStatus: freshness.freshnessStatus,
@@ -188,7 +206,11 @@ export async function analyzeListing(
   };
 
   let liveAvailability: AnalyzeListingResult["liveAvailability"];
-  if (input.verifyAvailability && canonicalUrl) {
+  if (
+    input.verifyAvailability &&
+    canonicalUrl &&
+    !["authorized_local_catalog", "keyless_fallback"].includes(provider?.name ?? "")
+  ) {
     liveAvailability = await verifyLiveAvailability(canonicalUrl, allowedDomains);
     if (liveAvailability.status === "sold_or_inactive") {
       listing.availabilityStatus = "sold_or_inactive";
@@ -200,7 +222,7 @@ export async function analyzeListing(
   let deal: DealScoreResult | undefined;
   if (input.marketContextListings && input.marketContextListings.length > 0) {
     marketEstimate = estimateMarketValue(input.marketContextListings, {
-      query: input.query ?? listing.title,
+      query: input.query ?? "",
     });
     deal = calculateDealScore(listing, marketEstimate);
   }

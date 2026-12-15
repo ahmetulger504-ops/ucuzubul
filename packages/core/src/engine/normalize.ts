@@ -1,3 +1,5 @@
+import { sourceRegion } from "../regions.js";
+import { extractForeignPrice } from "../intelligence/foreign-price.js";
 import { detectDefects } from "../intelligence/defect-detector.js";
 import { evaluateFreshness } from "../intelligence/freshness.js";
 import { extractPriceTLDetailed } from "../intelligence/price-extractor.js";
@@ -76,11 +78,14 @@ export function normalizeSearchDocument(
     description,
     markdown: rawMarkdown.text,
   });
-  const city = extractCity(title, description);
+  const region = sourceRegion(options.source);
+  const foreign = region !== undefined && region !== "TR";
+  const originalPrice = foreign ? extractForeignPrice(title, description, region) : undefined;
+  const city = foreign ? null : extractCity(title, description);
   const safeImageUrl = sanitizeExternalUrl(
     doc.image ?? doc.metadata?.ogImage ?? doc.metadata?.["og:image"] ?? null,
   );
-  const defect = detectDefects(`${title}\n${description}`);
+  const defect = detectDefects(`${title}\n${description}\n${rawMarkdown.text}`, region);
 
   const injectionPatterns = Array.from(
     new Set([
@@ -94,7 +99,8 @@ export function normalizeSearchDocument(
     id: deterministicListingId(options.source, canonicalUrl),
     source: options.source,
     title: title || "(No title)",
-    priceTL: priceInfo.priceTL,
+    priceTL: foreign ? null : priceInfo.priceTL,
+    ...(originalPrice ? { originalPrice } : {}),
     city,
     imageUrl: safeImageUrl,
     url: canonicalUrl,
@@ -107,10 +113,12 @@ export function normalizeSearchDocument(
     negatedDefectTerms: defect.negatedTerms,
     defectSeverity: defect.severity,
     conditionGrade: defect.conditionGrade,
-    priceConfidence: priceInfo.confidence,
-    priceSource: priceInfo.source,
+    priceConfidence: foreign ? (originalPrice ? 0.55 : 0) : priceInfo.confidence,
+    priceSource: foreign ? "none" : priceInfo.source,
     matchScore: match.matchScore,
     matchedTokens: match.matchedTokens,
+    variantMismatch: match.variantMismatch,
+    ...(match.mismatchReasons?.length ? { mismatchReasons: match.mismatchReasons } : {}),
     freshnessStatus: freshness.freshnessStatus,
     availabilityStatus: freshness.availabilityStatus,
     ageDays: freshness.ageDays,

@@ -1,0 +1,29 @@
+name: Self-hosted Firecrawl runtime (isolated fixture)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - ".github/workflows/firecrawl-runtime.yml"
+      - "scripts/smoke-firecrawl-runtime*"
+      - "packages/core/src/providers/self-hosted-search.ts"
+      - "packages/core/src/security/url-guard.ts"
+      - "packages/core/src/types.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  firecrawl-private-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Verify pinned upstream Firecrawl against internal fixture
+        run: bash scripts/smoke-firecrawl-runtime.sh

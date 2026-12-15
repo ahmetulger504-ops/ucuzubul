@@ -1,4 +1,5 @@
-import { foldTurkish, hasTurkishPhrase, tokenizeTurkish } from "../text/turkish.js";
+import { canonicalProductTerms } from "./product-aliases.js";
+import { escapeRegExp, foldTurkish, hasTurkishPhrase, tokenizeTurkish } from "../text/turkish.js";
 import type { ProductMatchResult } from "../types.js";
 
 export const ACCESSORY_TERMS: readonly string[] = [
@@ -25,6 +26,12 @@ export const ACCESSORY_TERMS: readonly string[] = [
   "askılık",
   "phone case",
   "screen protector",
+  "handyhülle",
+  "schutzfolie",
+  "coque smartphone",
+  "funda para móvil",
+  "custodia per telefono",
+  "telefoonhoesje",
 ] as const;
 
 export const NON_PRODUCT_JUNK_TERMS: readonly string[] = [
@@ -112,7 +119,12 @@ export function evaluateProductMatch(
   title: string,
   description: string,
 ): ProductMatchResult {
-  const qTokens = tokenizeTurkish(query);
+  // Match compact and spaced storage notation equally (128GB / 128 GB).
+  const normalizeUnits = (text: string) => text.replace(/(\d)\s+(gb|tb)\b/gi, "$1$2");
+  query = normalizeUnits(query);
+  title = normalizeUnits(title);
+  description = normalizeUnits(description);
+  const qTokens = Array.from(new Set(tokenizeTurkish(canonicalProductTerms(query))));
   const foldedQuery = expandHaystackSynonyms(foldTurkish(query));
 
   // Filter accessories unless the user explicitly searched for an accessory
@@ -120,6 +132,16 @@ export function evaluateProductMatch(
   if (!queryWantsAccessory) {
     for (const acc of ACCESSORY_TERMS) {
       if (hasTurkishPhrase(title, acc)) {
+        const folded = foldTurkish(title);
+        const accessory = escapeRegExp(foldTurkish(acc));
+        const bundle = new RegExp(
+          `(?:\\+\\s*${accessory}(?![\\p{L}\\p{N}])|${accessory}\\s+(?:hediye(?:li)?|dahil|included)\\b)`,
+          "u",
+        ).exec(folded);
+        // The primary product must be named before an explicitly included accessory.
+        if (bundle && hasTurkishPhrase(folded.slice(0, bundle.index), foldTurkish(query))) {
+          continue;
+        }
         return {
           matched: false,
           matchScore: 0,
@@ -149,17 +171,17 @@ export function evaluateProductMatch(
 
   if (qTokens.length === 0) {
     return {
-      matched: true,
-      matchScore: 0.5,
+      matched: false,
+      matchScore: 0,
       matchedTokens: [],
       variantMismatch: false,
-      rejectedReason: null,
+      rejectedReason: "empty_product_query",
     };
   }
 
   const haystack = `${title} ${description}`;
-  const foldedTitle = expandHaystackSynonyms(foldTurkish(title));
-  const foldedHay = expandHaystackSynonyms(foldTurkish(haystack));
+  const foldedTitle = expandHaystackSynonyms(foldTurkish(canonicalProductTerms(title)));
+  const foldedHay = expandHaystackSynonyms(foldTurkish(canonicalProductTerms(haystack)));
 
   const matchedTokens: string[] = [];
   let weightedHits = 0;
@@ -192,11 +214,28 @@ export function evaluateProductMatch(
   }
 
   const mismatchReasons: string[] = [];
+  const xboxModel = (value: string) => {
+    const model = /\bxbox series ([xs])\b/.exec(value)?.[1];
+    return model ?? null;
+  };
+  const requestedXbox = xboxModel(foldedQuery);
+  const listedXbox = xboxModel(foldedTitle);
+  if (requestedXbox && requestedXbox !== listedXbox) {
+    mismatchReasons.push(`xbox_model:${listedXbox ?? "unknown"}!=${requestedXbox}`);
+  }
 
   // Detect extra high-impact model variant modifiers in title that were NOT in query
   for (const mod of VARIANT_MODIFIERS) {
     if (hasTurkishPhrase(foldedTitle, mod) && !hasTurkishPhrase(foldedQuery, mod)) {
       mismatchReasons.push(`variant:${mod}`);
+      break;
+    }
+  }
+
+  // Missing requested edition is also a mismatch (e.g. Slim vs base PS5).
+  for (const mod of VARIANT_MODIFIERS) {
+    if (hasTurkishPhrase(foldedQuery, mod) && !hasTurkishPhrase(foldedTitle, mod)) {
+      mismatchReasons.push(`missing_variant:${mod}`);
       break;
     }
   }
@@ -219,6 +258,14 @@ export function evaluateProductMatch(
     mismatchReasons.push(`storage:${titleStorage[0]}!=${queryStorage[0]}`);
   }
 
+  // A requested model number absent from the title must not qualify for pricing.
+  // Keep the listing as a possible alternative, but mark it as a mismatch.
+  for (const token of qTokens) {
+    const foldedToken = foldTurkish(token);
+    if (/\d/.test(foldedToken) && !hasTurkishPhrase(foldedTitle, foldedToken)) {
+      mismatchReasons.push(`missing_model_token:${foldedToken}`);
+    }
+  }
   const variantMismatch = mismatchReasons.length > 0;
   let matchScore = Math.min(1, weightedHits / Math.max(1, totalWeight));
   if (variantMismatch) {

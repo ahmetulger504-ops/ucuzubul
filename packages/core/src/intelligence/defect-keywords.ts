@@ -10,6 +10,12 @@ export interface DefectRule {
 export const DEFECT_RULES: readonly DefectRule[] = [
   // Critical defects — Turkish
   { term: "çalışmıyor", severity: "critical" },
+  { term: "şarj olmuyor", severity: "critical" },
+  { term: "bozuk", severity: "major" },
+  { term: "bazen kapanıyor", severity: "major" },
+  { term: "tuşu basmıyor", severity: "major" },
+  { term: "kırığı", severity: "critical" },
+  { term: "stick drift", severity: "major" },
   { term: "arızalı", severity: "critical" },
   { term: "arıza", severity: "critical" },
   { term: "kırık", severity: "critical" },

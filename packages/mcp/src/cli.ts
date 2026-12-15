@@ -104,11 +104,17 @@ export async function startHttpMcpServer(options?: HttpMcpServerOptions) {
   };
 
   const httpServer = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const reqUrl = new URL(req.url ?? "/", "http://localhost");
     const reject = (status: number, message: string) => {
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: message }));
     };
+    let reqUrl: URL;
+    try {
+      reqUrl = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      reject(400, "Malformed request URL");
+      return;
+    }
     const origin = req.headers.origin;
     if (origin && origin !== allowedOrigin) {
       reject(403, "Origin not allowed");
