@@ -6,3 +6,6 @@ pnpm-lock.yaml
 package-lock.json
 bun.lock
 routeTree.gen.ts
+
+# Generated Sites Worker preview
+integrations/chatgpt-sites/.preview/
