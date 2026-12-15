@@ -7,11 +7,11 @@ const base = "http://127.0.0.1:3002";
 let ready = false;
 for (let i = 0; i < 60; i++) {
   try {
-    const result = await fetch(base + "/health/readiness", {
+    const result = await fetch(base + "/e2e-test", {
       redirect: "error",
       signal: AbortSignal.timeout(1500),
     });
-    if (result.ok && (await result.json()).status === "ok") {
+    if (result.status === 200 && (await result.text()) === "OK") {
       ready = true;
       break;
     }
