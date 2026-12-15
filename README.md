@@ -1,6 +1,13 @@
-# UcuzuBul — AI-Native Turkish Shopping Intelligence Engine (`v0.3.0-rc.1`)
+# UcuzuBul — AI-Native Turkish Shopping Intelligence Engine (`v0.3.0-rc.2`)
 
 UcuzuBul is an open-source, AI-native shopping intelligence platform for manual shopping research and permission-gated marketplace sources. Live access to individual marketplaces is never assumed. It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **9-tool MCP server**, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
+
+[Public keyless demo](https://ahmetulger504-ops.github.io/ucuzubul/) ·
+[English guide](docs/RELEASE-QUICKSTART-EN.md) · [Türkçe rehber](docs/FIRST-USE.md) ·
+[RC2 release notes](docs/RELEASE-RC2.md)
+
+**Pre-release.** Live electronics and second-hand marketplace offers are not verified.
+The hosted demo is the same keyless workspace and contains no offers, backend, or Ollama.
 
 ## Keyless shopping workspace
 
@@ -26,6 +33,8 @@ does not publish or deploy a demo automatically.
 - [eBay production access draft](docs/EBAY-PRODUCTION-DRAFT.md)
 - [Chrome extension feasibility](docs/CHROME-CAPTURE-FEASIBILITY.md)
 - [RC2 release gates](docs/RC2-CANDIDATE.md)
+
+<img src="docs/workspace-desktop.png" alt="UcuzuBul static demo on desktop before adding the first listing" width="760" />
 
 <img src="docs/workspace-mobile.png" alt="UcuzuBul mobile workspace before adding the first listing" width="360" />
 
@@ -161,7 +170,7 @@ Licensed under the [MIT License](LICENSE). Runtime dependencies use permissive o
 
 ## Deployment & Reliability Notes
 
-- This is a local-development release candidate (`v0.3.0-rc.1`). HTTP endpoints must not be exposed directly to the public internet without TLS termination, production auth/tenant isolation, network egress filtering, and multi-process transactional storage.
+- This is a local-development release candidate (`v0.3.0-rc.2`). HTTP endpoints must not be exposed directly to the public internet without TLS termination, production auth/tenant isolation, network egress filtering, and multi-process transactional storage.
 - A hard per-search **provider invocation** budget (`maxApiCalls`, 0–32) is enforced across sources, including explicit retries (excluding optional `HEAD` availability probes).
 - Search and comparison return `status` (`ok`, `partial`, `unavailable`). Always inspect `status` and `sourceErrors`; an unavailable provider is not evidence of zero marketplace inventory.
 - Listings carry provenance (`evidence`) and `trust` metadata. Seller text, asking prices, freshness signals, and risk scores are heuristics over untrusted external content and are not guarantees.

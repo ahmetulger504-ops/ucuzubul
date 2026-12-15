@@ -1,6 +1,6 @@
 {
   "name": "@ucuzubul/mcp",
-  "version": "0.3.0-rc.1",
+  "version": "0.3.0-rc.2",
   "description": "Provider-agnostic MCP server for UcuzuBul shopping intelligence",
   "private": false,
   "type": "module",
@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",
-    "@ucuzubul/core": "0.3.0-rc.1",
+    "@ucuzubul/core": "0.3.0-rc.2",
     "zod": "^4.4.3"
   },
   "devDependencies": {

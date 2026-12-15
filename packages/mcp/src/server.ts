@@ -170,7 +170,7 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
 
   const server = new McpServer({
     name: "ucuzubul-mcp",
-    version: "0.3.0-rc.1",
+    version: "0.3.0-rc.2",
   });
 
   // 1. search_products

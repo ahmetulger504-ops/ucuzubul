@@ -2,6 +2,16 @@
 
 All notable changes to UcuzuBul are documented in this file.
 
+## [0.3.0-rc.2] - 2026-12-16 (pre-release)
+
+- Added a keyless local workspace with favorites, comparison and manual price history.
+- Added browser feed imports, optional private REST persistence and approved refresh.
+- Added local Gemma evidence comparison and structured translation safeguards.
+- Added keyless provider routing, public fuel-data verification and optional approved retail adapters.
+- Added a static demo, Turkish/English onboarding and zero-warning CI.
+- Live electronics and second-hand marketplace searches are not verified.
+- See the [bilingual RC2 release notes](docs/RELEASE-RC2.md).
+
 ## [0.3.0-rc.1] — 2026-12-15
 
 ### Added

@@ -152,7 +152,7 @@ describe("v0.3 Real MCP Transports (stdio & Streamable HTTP) & Security", () => 
         UCUZUBUL_TRACKER_FILE: trackerPath,
       },
     });
-    const client = new Client({ name: "stdio-e2e-client", version: "0.3.0-rc.1" });
+    const client = new Client({ name: "stdio-e2e-client", version: "0.3.0-rc.2" });
 
     try {
       await client.connect(transport);
@@ -265,7 +265,7 @@ describe("v0.3 Real MCP Transports (stdio & Streamable HTTP) & Security", () => 
       expect(uninitPost.status).toBe(400);
 
       // Connect real StreamableHTTPClientTransport
-      const client = new Client({ name: "http-e2e-client", version: "0.3.0-rc.1" });
+      const client = new Client({ name: "http-e2e-client", version: "0.3.0-rc.2" });
       const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
         requestInit: {
           headers: { authorization: "Bearer mcp-secret-token" },

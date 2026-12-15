@@ -38,7 +38,7 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
     openapi: "3.1.0",
     info: {
       title: "UcuzuBul Shopping Intelligence API",
-      version: "0.3.0-rc.1",
+      version: "0.3.0-rc.2",
       description:
         "AI-native Turkish secondhand marketplace search, defect detection, market valuation, risk assessment, and price tracking API. External marketplace content is sanitized and flagged as untrusted.",
       license: { name: "MIT" },
