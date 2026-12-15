@@ -1,4 +1,5 @@
-import { LanguagePicker, useUiLanguage } from "@/lib/i18n";
+import { LanguagePicker } from "@/lib/i18n";
+import { useUiLanguage } from "@/lib/i18n-context";
 import {
   REGIONS,
   suggestRegion,

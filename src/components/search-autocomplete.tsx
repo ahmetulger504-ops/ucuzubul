@@ -1,4 +1,4 @@
-import { useUiLanguage } from "@/lib/i18n";
+import { useUiLanguage } from "@/lib/i18n-context";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchHistory } from "@/lib/use-search-history";
 

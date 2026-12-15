@@ -1,3 +1,9 @@
+import { createOfficialOffersService, OfficialOfferSearchSchema } from "./official-offers.js";
+import {
+  createProductFeedStore,
+  ProductFeedImportSchema,
+  validFeedImportToken,
+} from "./product-feed.js";
 import { compareNewAndUsed, discoverMarketplaces, estimateLandedCost } from "@ucuzubul/core";
 import { ConditionCompareSchema, DiscoverySchema, LandedCostSchema } from "./commerce-schema.js";
 import { sourceRegion, extractForeignPrice, regionalPrice, type Region } from "@ucuzubul/core";
@@ -221,6 +227,7 @@ function tokensEqual(a: string, b: string): boolean {
 }
 
 export interface ApiHandlerOptions {
+  productFeedImportToken?: string;
   openPrices?: Pick<OpenPricesProvider, "lookup">;
   frFuel?: Pick<FrenchFuelProvider, "lookup">;
   engine?: MarketplaceSearchEngine;
@@ -246,6 +253,10 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
   const openPrices = options?.openPrices ?? new OpenPricesProvider();
   const frFuel = options?.frFuel ?? new FrenchFuelProvider();
   const apiToken = options?.apiToken ?? process.env.UCUZUBUL_API_TOKEN;
+  const officialOffers = createOfficialOffersService({ apiToken });
+  const feedStore = createProductFeedStore();
+  const feedImportToken =
+    options?.productFeedImportToken ?? process.env.UCUZUBUL_PRODUCT_FEED_IMPORT_TOKEN ?? "";
   const corsOrigin = options?.corsOrigin ?? process.env.UCUZUBUL_CORS_ORIGIN ?? "";
   const rateLimiter = new TokenBucketRateLimiter({
     capacity: options?.rateLimitBurst ?? 60,
@@ -258,7 +269,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
       ? { "access-control-allow-origin": corsOrigin, vary: "Origin" }
       : {}),
     "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
-    "access-control-allow-headers": "Content-Type, Authorization",
+    "access-control-allow-headers": "Content-Type, Authorization, X-Product-Feed-Import-Token",
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "referrer-policy": "no-referrer",
@@ -355,6 +366,39 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         }
       }
 
+      if (path === "/v1/products/official-offers" && req.method === "POST") {
+        const result = await officialOffers(await parseBody(req, OfficialOfferSearchSchema));
+        return json(result.status, result.body);
+      }
+      if (path === "/v1/product-feeds/import" || path === "/v1/product-feeds/search") {
+        if (!apiToken?.trim())
+          return json(403, {
+            error: true,
+            code: "FORBIDDEN",
+            message: "Feed storage requires API authentication.",
+          });
+        if (path.endsWith("/import") && req.method === "POST") {
+          if (
+            !feedImportToken ||
+            feedImportToken === apiToken.trim() ||
+            !validFeedImportToken(req.headers.get("x-product-feed-import-token"), feedImportToken)
+          ) {
+            return json(403, {
+              error: true,
+              code: "FORBIDDEN",
+              message: "Separate feed import token required.",
+            });
+          }
+          return json(201, feedStore.import(await parseBody(req, ProductFeedImportSchema)));
+        }
+        if (path.endsWith("/search") && req.method === "GET")
+          return json(200, feedStore.search(url.searchParams));
+        return json(405, {
+          error: true,
+          code: "METHOD_NOT_ALLOWED",
+          message: "Unsupported feed route method.",
+        });
+      }
       if (path === "/v1/products/fuel-prices" && req.method === "POST") {
         const body = await parseBody(
           req,

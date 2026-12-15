@@ -57,3 +57,23 @@ describe("local Gemma listing analysis", () => {
     expect(await analyzeListingLocally(listing, "en", { enabled: true, fetcher })).toBeNull();
   });
 });
+
+it("rejects evidence that drops a negation qualifier", async () => {
+  const fetcher = vi.fn(async (url: RequestInfo | URL) =>
+    String(url).endsWith("tags")
+      ? Response.json({ models: [model] })
+      : result([
+          { category: "fault_claim", evidence: "battery failure" },
+          { category: "condition_claim", evidence: "No battery failure" },
+        ]),
+  );
+  const found = await analyzeListingLocally(
+    { title: "Sony", description: "No battery failure." },
+    "en",
+    {
+      enabled: true,
+      fetcher,
+    },
+  );
+  expect(found?.signals).toEqual([{ category: "condition_claim", evidence: "No battery failure" }]);
+});

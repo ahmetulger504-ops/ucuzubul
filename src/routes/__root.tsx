@@ -1,4 +1,5 @@
-import { LanguageProvider, useUiLanguage } from "@/lib/i18n";
+import { LanguageProvider } from "@/lib/i18n";
+import { useUiLanguage } from "@/lib/i18n-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { english, parseUiLanguage, uiText } from "../src/lib/i18n";
+import { english, parseUiLanguage, uiText } from "../src/lib/i18n-context";
 
 it("defaults to Turkish and reads only an explicit English preference", () => {
   expect(parseUiLanguage(null)).toBe("tr");

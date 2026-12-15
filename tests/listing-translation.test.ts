@@ -76,3 +76,19 @@ it("rejects remotely backed models before sending listing text", async () => {
   ).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it("matches foreign uppercase aliases and preserves model discrimination", () => {
+  expect(
+    evaluateProductMatch("Bosch WGG244 çamaşır makinesi", "BOSCH WGG244 WASHING MACHINE", ""),
+  ).toMatchObject({
+    matched: true,
+    variantMismatch: false,
+  });
+  expect(evaluateProductMatch("RTX 4070 ekran kartı", "RTX 4070 GRAFIKKARTE", "")).toMatchObject({
+    matched: true,
+    variantMismatch: false,
+  });
+  expect(
+    evaluateProductMatch("RTX 4070 ekran kartı", "RTX 4060 GRAFIKKARTE", "").variantMismatch,
+  ).toBe(true);
+});

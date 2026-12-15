@@ -46,6 +46,7 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
     servers: [{ url: serverUrl }],
     components: {
       securitySchemes: {
+        feedImportAuth: { type: "apiKey", in: "header", name: "X-Product-Feed-Import-Token" },
         bearerAuth: {
           type: "http",
           scheme: "bearer",
@@ -58,6 +59,83 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
     },
     paths: {
       ...commercePaths,
+      "/v1/products/official-offers": {
+        post: {
+          operationId: "searchOptInOfficialOffers",
+          summary: "Private opt-in Best Buy or eBay search; disabled in keyless mode",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["source", "query"],
+                  properties: {
+                    source: { enum: ["bestbuy_us", "ebay_us", "ebay_uk"] },
+                    query: { type: "string", minLength: 2, maxLength: 96 },
+                    limit: { type: "integer", minimum: 1, maximum: 20, default: 10 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Direct source response; no inventory or checkout verification" },
+            "401": { description: "Bearer token required" },
+            "429": { description: "Busy" },
+            "503": { description: "Provider not authorized, not configured, or unavailable" },
+          },
+        },
+      },
+      "/v1/product-feeds/import": {
+        post: {
+          operationId: "importAuthorizedProductFeed",
+          summary: "Import product data without downloading external URLs",
+          security: [{ bearerAuth: [], feedImportAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["format", "source", "text"],
+                  properties: {
+                    format: { enum: ["json", "csv", "xml", "rss"] },
+                    source: { type: "string" },
+                    text: { type: "string", maxLength: 180000 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "201": { description: "Imported feed summary; data is private and not verified" },
+            "401": { description: "API authorization required" },
+            "403": { description: "Separate import credential required" },
+          },
+        },
+      },
+      "/v1/product-feeds/search": {
+        get: {
+          operationId: "searchAuthorizedProductFeeds",
+          summary: "Search previously imported, unverified product offers",
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: "q", in: "query", required: true, schema: { type: "string" } },
+            { name: "source", in: "query", schema: { type: "string" } },
+            { name: "limit", in: "query", schema: { type: "integer" } },
+          ],
+          responses: {
+            "200": {
+              description: "Private records, with reported and import timestamps kept separate",
+            },
+            "401": { description: "Bearer token required" },
+          },
+        },
+      },
+
       "/v1/products/fuel-prices": {
         post: {
           operationId: "getFrenchPostedFuelPrices",

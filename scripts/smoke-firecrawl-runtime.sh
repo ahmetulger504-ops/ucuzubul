@@ -63,10 +63,10 @@ JS
 pgpassword="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 env -i PATH="$PATH" HOME="$HOME"   POSTGRES_USER=postgres POSTGRES_PASSWORD="$pgpassword" POSTGRES_DB=postgres   USE_DB_AUTHENTICATION=false NUM_WORKERS_PER_QUEUE=1 CRAWL_CONCURRENT_REQUESTS=1   BROWSER_POOL_SIZE=1 MAX_CONCURRENT_JOBS=1   SEARXNG_ENDPOINT=http://searxng-fixture:8080 SEARXNG_CATEGORIES=general   docker compose --project-directory "$upstream" --file "$upstream/docker-compose.yaml"     --project-name "$project" config --format json > "$scratch/upstream.json"
 
-python3 - "$scratch/upstream.json" "$config" "$api_image" "$repo/scripts/smoke-firecrawl-runtime-fixture.mjs" "$scratch/adapter" <<'PY'
+python3 - "$scratch/upstream.json" "$config" "$api_image" "$repo/scripts/smoke-firecrawl-runtime-fixture.mjs" "$scratch/adapter" "${1:-}" <<'PY'
 import json, sys
 
-original, output, api_image, fixture, adapter = sys.argv[1:]
+original, output, api_image, fixture, adapter, feed = sys.argv[1:]
 with open(original, encoding="utf-8") as f:
     cfg = json.load(f)
 services = cfg["services"]
@@ -105,6 +105,25 @@ services["searxng-fixture"] = {
     "volumes": [{"type": "bind", "source": fixture, "target": "/fixtures/search.mjs", "read_only": True}],
     "mem_limit": "128m",
 }
+if feed:
+    from pathlib import Path
+    source = Path(feed).resolve(strict=True)
+    assert source.is_file() and source.stat().st_size <= 2048
+    item = json.loads(source.read_text(encoding="utf-8"))
+    assert item["url"] == "https://www.prix-carburants.gouv.fr/rubrique/opendata/"
+    assert item["title"] == "French government published diesel price"
+    assert isinstance(item["content"], str) and item["content"].startswith("Paris 75015; ")
+    # Only this validated, minimized snapshot reaches the isolated containers.
+    local_copy = Path(output).with_name("public-fuel-feed.json")
+    local_copy.write_text(json.dumps(item), encoding="utf-8")
+    local_copy.chmod(0o444)
+    for name in ("api", "searxng-fixture"):
+        svc = services[name]
+        svc.setdefault("volumes", []).append({
+            "type": "bind", "source": str(local_copy),
+            "target": "/public-fuel-feed.json", "read_only": True,
+        })
+        svc.setdefault("environment", {})["UCUZUBUL_RUNTIME_FEED"] = "/public-fuel-feed.json"
 with open(output, "x", encoding="utf-8") as f:
     json.dump(cfg, f)
 PY

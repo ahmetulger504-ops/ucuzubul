@@ -1,7 +1,13 @@
+import {
+  parseProductFeed,
+  PRODUCT_FEED_FORMATS,
+  PRODUCT_FEED_MAX_LENGTH,
+} from "@ucuzubul/core/product-feed";
 import { lookupFranceFuel } from "@/lib/fr-fuel.functions";
 import { lookupOpenPrices } from "@/lib/open-prices.functions";
 import { translateListing } from "@/lib/listing-translation.functions";
-import { LanguagePicker, useUiLanguage } from "@/lib/i18n";
+import { LanguagePicker } from "@/lib/i18n";
+import { useUiLanguage } from "@/lib/i18n-context";
 import {
   REGIONS,
   regionSources,
@@ -534,6 +540,7 @@ function SearchPage() {
             <BarcodeObservations key={country + ":" + query} barcode={query} country={country} />
           )}
           {country === "FR" && <FranceFuelPanel />}
+          <ImportedOffersPanel />
           {!query && (
             <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
               {t("Aramaya başlamak için üstteki kutucuğa ürün adı yaz.")}
@@ -681,6 +688,215 @@ function providerLabel(provider: string | undefined, pick: (tr: string, en: stri
     default:
       return pick("Belirtilmedi", "Not reported");
   }
+}
+
+const FEED_FORMATS = PRODUCT_FEED_FORMATS;
+type FeedFormat = (typeof FEED_FORMATS)[number];
+const FEED_CONDITIONS = ["new", "used", "refurbished", "unknown"] as const;
+const FEED_LIMIT = PRODUCT_FEED_MAX_LENGTH;
+type FeedResult = ReturnType<typeof parseProductFeed>;
+
+function ImportedOffersPanel() {
+  const { pick, locale } = useUiLanguage();
+  const [format, setFormat] = useState<FeedFormat>("csv");
+  const [text, setText] = useState("");
+  const [imported, setImported] = useState<FeedResult | null>(null);
+  const [error, setError] = useState<"read" | "parse" | "size" | null>(null);
+  const [condition, setCondition] = useState<(typeof FEED_CONDITIONS)[number] | "all">("all");
+  const [keyword, setKeyword] = useState("");
+  const conditions = {
+    new: pick("Sıfır", "New"),
+    used: pick("İkinci el", "Used"),
+    refurbished: pick("Yenilenmiş", "Refurbished"),
+    unknown: pick("Belirtilmemiş", "Not reported"),
+  };
+  const visible = (imported?.records ?? []).filter(
+    (row) =>
+      (condition === "all" || row.condition === condition) &&
+      (!keyword.trim() ||
+        row.title.toLocaleLowerCase(locale).includes(keyword.trim().toLocaleLowerCase(locale))),
+  );
+  const importText = () => {
+    setImported(null);
+    setError(null);
+    try {
+      setImported(parseProductFeed(format, text, "local_import"));
+    } catch {
+      setError(text.length > FEED_LIMIT ? "size" : "parse");
+    }
+  };
+  const readFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setError(null);
+    setImported(null);
+    setText("");
+    if (file.size > FEED_LIMIT * 4) {
+      setError("size");
+      return;
+    }
+    try {
+      const content = await file.text();
+      if (content.length > FEED_LIMIT) {
+        setError("size");
+        return;
+      }
+      const suffix = file.name.split(".").at(-1)?.toLowerCase();
+      const detected = FEED_FORMATS.find((candidate) => candidate === suffix);
+      if (detected) setFormat(detected);
+      setText(content);
+    } catch {
+      setError("read");
+    }
+  };
+  return (
+    <details className="rounded-xl border border-border bg-card p-4 text-sm">
+      <summary className="cursor-pointer font-semibold">
+        {pick("Yerel teklif dosyası karşılaştır", "Compare a local offer file")}
+      </summary>
+      <p className="mt-2 text-muted-foreground">
+        {pick(
+          "Dosya bu tarayıcıda okunur ve yüklenmez. Kayıtlar bildirilmiş fiyatlardır; güncel stok, ürün durumu veya ödeme fiyatı doğrulanmaz.",
+          "The file is read in this browser and not uploaded. Records are reported prices, not verified stock, condition, or checkout quotes.",
+        )}
+      </p>
+      <form
+        className="mt-3 space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          importText();
+        }}
+      >
+        <div className="flex flex-wrap gap-2">
+          <label className="min-w-0 text-xs">
+            <span className="block">{pick("Biçim", "Format")}</span>
+            <select
+              className="mt-1 rounded border bg-background px-2 py-1"
+              value={format}
+              onChange={(event) => setFormat(event.target.value as FeedFormat)}
+            >
+              {FEED_FORMATS.map((value) => (
+                <option key={value} value={value}>
+                  {value.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block min-w-0 text-xs">
+            <span className="block">{pick("Yerel dosya", "Local file")}</span>
+            <input
+              className="mt-1 max-w-full text-xs"
+              type="file"
+              accept=".csv,.json,.xml,.rss"
+              onChange={(event) => {
+                void readFile(event.currentTarget.files?.[0]);
+              }}
+            />
+          </label>
+        </div>
+        <label className="block text-xs">
+          <span className="block">{pick("Dosya metni", "Feed text")}</span>
+          <textarea
+            className="mt-1 w-full rounded border bg-background p-2 font-mono"
+            rows={4}
+            maxLength={FEED_LIMIT}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </label>
+        <button
+          className="rounded border px-3 py-1 disabled:opacity-50"
+          type="submit"
+          disabled={!text.trim()}
+        >
+          {pick("Dosyayı yerelde işle", "Parse file locally")}
+        </button>
+      </form>
+      {error && (
+        <p className="mt-2 text-xs text-destructive" role="alert">
+          {error === "size"
+            ? pick(
+                "Dosya 180.000 karakter sınırını aşıyor.",
+                "The file exceeds the 180,000-character limit.",
+              )
+            : error === "read"
+              ? pick("Dosya okunamadı.", "The file could not be read.")
+              : pick(
+                  "Dosya bu biçimde işlenemedi.",
+                  "The file could not be parsed as this format.",
+                )}
+        </p>
+      )}
+      {imported && (
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <label className="text-xs">
+              {pick("Bildirilmiş durum", "Reported condition")}{" "}
+              <select
+                className="rounded border bg-background p-1"
+                value={condition}
+                onChange={(event) => setCondition(event.target.value as typeof condition)}
+              >
+                <option value="all">{pick("Tümü", "All")}</option>
+                {FEED_CONDITIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {conditions[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs">
+              {pick("Başlık filtresi", "Title filter")}{" "}
+              <input
+                className="max-w-full rounded border bg-background p-1"
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+              />
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground" role="status">
+            {pick(
+              `Gösterilen: ${Math.min(40, visible.length)} / ${visible.length}. Alınan: ${imported.records.length}. Reddedilen: ${imported.rejected}.`,
+              `Showing ${Math.min(40, visible.length)} of ${visible.length}. Imported: ${imported.records.length}. Rejected: ${imported.rejected}.`,
+            )}
+          </p>
+          <ul className="space-y-1">
+            {visible.slice(0, 40).map((row, index) => (
+              <li
+                className="break-words rounded border border-border p-2"
+                key={row.id + ":" + index}
+              >
+                <span className="font-semibold">{row.title}</span>
+                {row.url && (
+                  <a
+                    href={row.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline text-xs"
+                  >
+                    {pick("Bildirilen ürün bağlantısı", "Reported product link")}
+                  </a>
+                )}
+                {" · "}
+                {row.price} {row.currency}
+                {" · "}
+                {conditions[row.condition]}
+                <p className="text-xs text-muted-foreground">
+                  {row.reportedAt ? (
+                    <>
+                      {pick("Bildirim tarihi:", "Reported date:")}{" "}
+                      <time dateTime={row.reportedAt}>{row.reportedAt}</time>
+                    </>
+                  ) : (
+                    pick("Bildirim tarihi yok.", "No reported date.")
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </details>
+  );
 }
 
 const FR_FUELS = ["gazole", "sp95", "sp98", "e10", "e85", "gplc"] as const;

@@ -49,24 +49,67 @@ const CONCEPTS = [
       "wasmachine",
     ],
   ],
+  [
+    "gameconsole",
+    [
+      "game console",
+      "oyun konsolu",
+      "spielkonsole",
+      "console de jeux",
+      "consola de videojuegos",
+      "videogameconsole",
+    ],
+  ],
+  [
+    "graphicscard",
+    [
+      "graphics card",
+      "ekran kartı",
+      "grafikkarte",
+      "carte graphique",
+      "tarjeta gráfica",
+      "scheda video",
+      "videokaart",
+    ],
+  ],
+  [
+    "robotvacuum",
+    [
+      "robot vacuum",
+      "robot süpürge",
+      "saugroboter",
+      "aspirateur robot",
+      "robot aspirador",
+      "robot aspirapolvere",
+      "robotstofzuiger",
+    ],
+  ],
 ] as const;
 
 const escaped = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const replacements = CONCEPTS.flatMap(([key, names]) => names.map((name) => ({ name, key }))).sort(
   (a, b) => b.name.length - a.name.length,
 );
-const keys = new Map<string, string>(replacements.map(({ name, key }) => [name, key]));
+const aliasKey = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[iİı]/gu, "i")
+    .replace(/\u0307/gu, "")
+    .replace(/[^\S\r\n]+/gu, " ");
+const keys = new Map<string, string>(replacements.map(({ name, key }) => [aliasKey(name), key]));
 const conceptPattern = new RegExp(
   "(?<![\\p{L}\\p{N}])(?:" +
-    replacements.map(({ name }) => escaped(name)).join("|") +
+    replacements
+      .map(({ name }) => escaped(name).replace(/[iı]/gu, "[iIİı]").replace(/ /g, "[^\\S\\r\\n]+"))
+      .join("|") +
     ")(?![\\p{L}\\p{N}])",
-  "gu",
+  "giu",
 );
 
 /** Controlled category aliases; product identifiers and numbers remain unchanged. */
 export function canonicalProductTerms(text: string): string {
   return text
     .normalize("NFC")
-    .toLocaleLowerCase("tr")
-    .replace(conceptPattern, (match) => keys.get(match) ?? match);
+    .replace(conceptPattern, (match) => keys.get(aliasKey(match)) ?? match)
+    .toLocaleLowerCase("tr");
 }
