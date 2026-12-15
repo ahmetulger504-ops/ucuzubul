@@ -1,0 +1,32 @@
+{
+  "name": "@ucuzubul/api",
+  "version": "0.3.0-rc.1",
+  "description": "REST API server and OpenAPI 3.1 specification for UcuzuBul",
+  "private": false,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "ucuzubul-api": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node ./dist/cli.js"
+  },
+  "dependencies": {
+    "@ucuzubul/core": "0.3.0-rc.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.16.5",
+    "typescript": "^5.8.3"
+  }
+}

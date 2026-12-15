@@ -1,0 +1,215 @@
+/**
+ * Supported Turkish second-hand marketplaces.
+ */
+export type MarketplaceSource = "sahibinden" | "dolap" | "letgo" | "gardrops";
+
+export const ALL_MARKETPLACE_SOURCES: readonly MarketplaceSource[] = [
+  "sahibinden",
+  "dolap",
+  "letgo",
+  "gardrops",
+] as const;
+
+export const SOURCE_LABEL: Record<MarketplaceSource, string> = {
+  sahibinden: "Sahibinden",
+  dolap: "Dolap",
+  letgo: "Letgo",
+  gardrops: "Gardrops",
+};
+
+export const SOURCE_DOMAIN: Record<MarketplaceSource, string> = {
+  sahibinden: "sahibinden.com",
+  dolap: "dolap.com",
+  letgo: "letgo.com",
+  gardrops: "gardrops.com",
+};
+
+export type DefectSeverity = "critical" | "major" | "minor";
+export type ConditionGrade = "mint" | "good" | "fair" | "defective";
+export type FreshnessStatus = "fresh" | "recent" | "aging" | "stale" | "unavailable" | "unknown";
+export type AvailabilityStatus =
+  "likely_available" | "reserved" | "sold_or_inactive" | "non_listing_page" | "unknown";
+
+export interface TrustMetadata {
+  trustLevel: "untrusted_external";
+  sanitized: boolean;
+  injectionDetected: boolean;
+  injectionPatterns: string[];
+}
+
+export interface PriceCandidate {
+  valueTL: number;
+  score: number;
+  source: "title" | "labeled" | "description" | "markdown";
+  reason: string;
+}
+
+export interface PriceExtractionResult {
+  priceTL: number | null;
+  currency: "TRY";
+  confidence: number;
+  source: "title" | "labeled" | "description" | "markdown" | "none";
+  candidates: PriceCandidate[];
+}
+
+export interface DefectCheckResult {
+  hasDefect: boolean;
+  severity: DefectSeverity | "none";
+  matchedTerms: string[];
+  negatedTerms: string[];
+  hasWarning: boolean;
+  warningTerms: string[];
+  conditionGrade: ConditionGrade;
+  confidence: number;
+}
+
+export interface FreshnessCheckResult {
+  freshnessStatus: FreshnessStatus;
+  availabilityStatus: AvailabilityStatus;
+  isListingUrl: boolean;
+  ageDays: number | null;
+  signals: string[];
+  confidence: number;
+}
+
+export interface ProductMatchResult {
+  matched: boolean;
+  matchScore: number;
+  matchedTokens: string[];
+  variantMismatch: boolean;
+  mismatchReasons?: string[];
+  rejectedReason: string | null;
+}
+
+export interface Listing {
+  id: string;
+  source: MarketplaceSource;
+  title: string;
+  priceTL: number | null;
+  city: string | null;
+  imageUrl: string | null;
+  url: string;
+  canonicalUrl: string;
+  description: string;
+  hasDefect: boolean;
+  matchedDefectTerms: string[];
+  hasWarning: boolean;
+  matchedWarningTerms: string[];
+  negatedDefectTerms: string[];
+  defectSeverity: DefectSeverity | "none";
+  conditionGrade: ConditionGrade;
+  priceConfidence: number;
+  priceSource: PriceExtractionResult["source"];
+  matchScore: number;
+  matchedTokens: string[];
+  freshnessStatus: FreshnessStatus;
+  availabilityStatus: AvailabilityStatus;
+  ageDays: number | null;
+  trust: TrustMetadata;
+  fetchedAt: string;
+  /** Retrieval provenance; never implies verified inventory or seller identity. */
+  evidence?: {
+    provider: string;
+    inputType: "search_result" | "provider_scrape" | "provided_text";
+    publishedTime?: string | null;
+    inventoryVerified: false;
+  };
+}
+
+export interface SourceTelemetry {
+  apiCalls: number;
+  cacheHit: boolean;
+  escalated: boolean;
+  rawCount: number;
+  filteredCount: number;
+  duplicatesRemoved?: number;
+  durationMs: number;
+}
+
+export interface SourceResult {
+  source: MarketplaceSource;
+  listings: Listing[];
+  error?: string;
+  errorCode?: UcuzuBulErrorCode;
+  telemetry?: SourceTelemetry;
+}
+
+export interface SearchTelemetry {
+  totalApiCalls: number;
+  cacheHits: number;
+  coalesced: boolean;
+  estimatedLegacyApiCalls: number;
+  apiCallsSaved: number;
+  durationMs: number;
+  provider: string;
+}
+
+export interface SearchResponse {
+  query: string;
+  status?: "ok" | "partial" | "unavailable";
+  results: SourceResult[];
+  telemetry?: SearchTelemetry;
+  fetchedAt?: string;
+}
+
+export interface SearchOptions {
+  query: string;
+  sources?: MarketplaceSource[];
+  limitPerSource?: number;
+  useCache?: boolean;
+  verifyFreshness?: boolean;
+  maxApiCalls?: number;
+  mode?: "safe" | "all";
+}
+
+export type UcuzuBulErrorCode =
+  | "INVALID_INPUT"
+  | "MISSING_CREDENTIALS"
+  | "RATE_LIMITED"
+  | "TIMEOUT"
+  | "BLOCKED_URL"
+  | "UPSTREAM_UNAVAILABLE"
+  | "NOT_FOUND"
+  | "INTERNAL_ERROR";
+
+/**
+ * Structured domain error safe to serialize across API and MCP boundaries.
+ */
+export class UcuzuBulError extends Error {
+  readonly code: UcuzuBulErrorCode;
+  readonly retryable: boolean;
+  readonly statusCode: number;
+
+  constructor(
+    code: UcuzuBulErrorCode,
+    message: string,
+    options?: { retryable?: boolean; statusCode?: number; cause?: unknown },
+  ) {
+    super(message, options?.cause ? { cause: options.cause } : undefined);
+    this.name = "UcuzuBulError";
+    this.code = code;
+    this.retryable = options?.retryable ?? false;
+    this.statusCode = options?.statusCode ?? defaultStatusForCode(code);
+  }
+}
+
+function defaultStatusForCode(code: UcuzuBulErrorCode): number {
+  switch (code) {
+    case "INVALID_INPUT":
+    case "BLOCKED_URL":
+      return 400;
+    case "MISSING_CREDENTIALS":
+      return 503;
+    case "NOT_FOUND":
+      return 404;
+    case "RATE_LIMITED":
+      return 429;
+    case "TIMEOUT":
+      return 504;
+    case "UPSTREAM_UNAVAILABLE":
+      return 502;
+    case "INTERNAL_ERROR":
+    default:
+      return 500;
+  }
+}

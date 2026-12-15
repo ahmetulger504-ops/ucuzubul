@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  node-ts:
+    name: Build, Typecheck, Test & Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build workspace packages
+        run: npm run build:packages
+
+      - name: Typecheck root and workspaces
+        run: npm run typecheck
+
+      - name: Run Vitest suite
+        run: npm test
+
+      - name: Run offline reliability regression suite
+        run: npm run test:offline
+
+      - name: Run ESLint on core, MCP, API, SDK, and tests
+        run: npx eslint packages/core/src packages/mcp/src packages/api/src packages/sdk-ts/src tests benchmarks
+
+      - name: Build TanStack Start web app
+        run: npm run build
+
+      - name: Run deterministic benchmarks
+        run: npm run benchmark
+
+  python-sdk:
+    name: Python SDK Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Python SDK unittest suite
+        run: python -m unittest discover -s packages/sdk-py/tests -v
+
+  docker:
+    name: Docker Image Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: false
+          tags: ucuzubul:ci

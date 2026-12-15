@@ -161,7 +161,7 @@ export function SearchAutocomplete({
     if (!visible) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((i) => Math.min(suggestions.length - 1, i + 1));
+      setActive((i) => Math.min(items.length - 1, i + 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((i) => Math.max(-1, i - 1));

@@ -30,3 +30,17 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment & local state
+.env
+.env.*
+!.env.example
+.ucuzubul/
+package-lock.json
+
+# Python SDK
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/

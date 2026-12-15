@@ -96,7 +96,7 @@ function SearchPage() {
     staleTime: 60_000,
     queryFn: () =>
       searchFn({
-        data: { query, sources, limitPerSource: 100 },
+        data: { query, sources, limitPerSource: 25 },
       }),
   });
 
@@ -533,13 +533,25 @@ function SourceStatus({ response }: { response: SearchResponse }) {
   );
 }
 
+function safeDisplayUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function ListingCard({ listing }: { listing: Listing }) {
+  const safeHref = safeDisplayUrl(listing.url) ?? "#";
+  const safeImage = safeDisplayUrl(listing.imageUrl);
   return (
     <li className="group flex gap-3 rounded-2xl border border-border bg-card p-3 transition hover:border-foreground/20 sm:gap-4 sm:p-4">
       <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-muted sm:h-28 sm:w-28">
-        {listing.imageUrl ? (
+        {safeImage ? (
           <img
-            src={listing.imageUrl}
+            src={safeImage}
             alt={listing.title}
             loading="lazy"
             className="h-full w-full object-cover"
@@ -553,7 +565,7 @@ function ListingCard({ listing }: { listing: Listing }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
           <a
-            href={listing.url}
+            href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
             className="line-clamp-2 text-sm font-semibold hover:underline sm:text-base"
@@ -603,7 +615,7 @@ function ListingCard({ listing }: { listing: Listing }) {
               </span>
             )}
             <a
-              href={listing.url}
+              href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-md border border-border px-2 py-1 font-medium text-foreground hover:bg-muted"
