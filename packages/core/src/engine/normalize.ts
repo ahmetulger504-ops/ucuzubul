@@ -3,7 +3,7 @@ import { extractForeignPrice } from "../intelligence/foreign-price.js";
 import { detectDefects } from "../intelligence/defect-detector.js";
 import { evaluateFreshness } from "../intelligence/freshness.js";
 import { extractPriceTLDetailed } from "../intelligence/price-extractor.js";
-import { evaluateProductMatch } from "../intelligence/product-matcher.js";
+import { evaluateProductMatch, matchesExactDeviceTitle } from "../intelligence/product-matcher.js";
 import type { RawSearchDocument } from "../providers/search-provider.js";
 import { sanitizeUntrustedText } from "../security/sanitizer.js";
 import { sanitizeExternalUrl } from "../security/url-guard.js";
@@ -54,6 +54,7 @@ export function normalizeSearchDocument(
   const title = rawTitle.text;
   const description = rawDesc.text;
   if (!title && !description) return null;
+  if (!matchesExactDeviceTitle(options.query, title)) return null;
 
   const match = evaluateProductMatch(options.query, title, description);
   if (!match.matched) return null;

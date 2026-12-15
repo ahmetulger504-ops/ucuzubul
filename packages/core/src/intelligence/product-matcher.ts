@@ -98,6 +98,44 @@ const VARIANT_MODIFIERS: readonly string[] = [
   "5g",
 ];
 
+/**
+ * For ambiguous popular device queries, verify identity from the title rather
+ * than counting compatibility text or description keywords as an exact hit.
+ * Unscoped queries retain the generic matcher.
+ */
+export function matchesExactDeviceTitle(query: string, title: string): boolean {
+  const normalize = (value: string) =>
+    foldTurkish(value)
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const wanted = normalize(query);
+  const listed = normalize(title);
+  const iPhone = /\biphone 13 pro\b/.test(wanted) && !/\bpro max\b/.test(wanted);
+  const vivo = /\bvivo x ?200 pro\b/.test(wanted) && !/\bpro mini\b/.test(wanted);
+  const ps5 = /^(?:sony )?(?:ps ?5|play ?station ?5)(?: (?:konsol|console))?$/.test(wanted);
+  if (!iPhone && !vivo && !ps5) return true;
+
+  // Explicit accessory searches keep their existing behavior.
+  const accessories =
+    /\b(?:case|cover|protector|kilifi?|cam koruyucu|ekran koruyucu|holder|stand|dock|disc drive|cable|kablo|controller|dualsense|oyunu|game code|game disc|shaving|tiras)\b/;
+  if (accessories.test(wanted)) return true;
+  if (accessories.test(listed)) return false;
+  if (iPhone) {
+    return /\biphone 13 pro\b/.test(listed) && !/\b(?:pro max|iphone 13 mini)\b/.test(listed);
+  }
+  if (vivo) {
+    return /\bvivo x ?200 pro\b/.test(listed) && !/\bx ?200 (?:ultra|mini|pro mini)\b/.test(listed);
+  }
+  return (
+    /\b(?:ps ?5|play ?station ?5)\b/.test(listed) &&
+    !/\b(?:slim|pro)\b/.test(listed) &&
+    (/^(?:sony )?(?:ps ?5|play ?station ?5)$/.test(listed) ||
+      /\b(?:console|konsol|konsole|konsola|digital edition|disc edition|diskli|disksiz|cfi ?\d{4}[ab]?)\b/.test(
+        listed,
+      ))
+  );
+}
+
 const CHIP_GENERATION_MODIFIERS: readonly string[] = ["m1", "m2", "m3", "m4"];
 
 function extractStorageCapacities(foldedText: string): string[] {
