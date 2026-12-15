@@ -1,5 +1,5 @@
 name: Public product feed runtime
-# Exercise the adapters with a canonical, attributed public data URL.
+# Exercise both adapters with the same canonical, attributed public data URL.
 
 on:
   workflow_dispatch:

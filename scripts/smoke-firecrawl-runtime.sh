@@ -110,7 +110,7 @@ if feed:
     source = Path(feed).resolve(strict=True)
     assert source.is_file() and source.stat().st_size <= 2048
     item = json.loads(source.read_text(encoding="utf-8"))
-    assert item["url"] == "https://www.prix-carburants.gouv.fr/rubrique/opendata/"
+    assert item["url"] == "https://www.prix-carburants.gouv.fr/rubrique/opendata"
     assert item["title"] == "French government published diesel price"
     assert isinstance(item["content"], str) and item["content"].startswith("Paris 75015; ")
     # Only this validated, minimized snapshot reaches the isolated containers.
