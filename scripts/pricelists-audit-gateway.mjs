@@ -57,11 +57,16 @@ if (process.argv.includes("--serve")) {
     await import("/ucuzubul-adapter/providers/self-hosted-search.js");
   const { setTimeout: delay } = await import("node:timers/promises");
   const endpoints = ["http://searxng:8080/config", "http://127.0.0.1:3002/e2e-test"];
-  const ready = async (url) => {
+  const ready = async (url, index) => {
     for (let i = 0; i < 55; i++) {
       try {
         const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(1500) });
-        if (res.ok) return res;
+        if (res.ok) {
+          if (index === 0) return await res.json();
+          if ((await res.text()) === "OK") return true;
+        } else {
+          await res.body?.cancel().catch(() => {});
+        }
       } catch {
         // Wait for the container to become reachable.
       }
@@ -71,7 +76,7 @@ if (process.argv.includes("--serve")) {
   };
   const settled = await Promise.allSettled(endpoints.map(ready));
   if (settled[0].status === "fulfilled") {
-    const config = await settled[0].value.json();
+    const config = settled[0].value;
     assert.deepEqual(
       config.engines.map((engine) => engine.name),
       ["ucuzubulfixture"],
@@ -91,7 +96,34 @@ if (process.argv.includes("--serve")) {
   ];
   let failed = false;
   for (const row of observations) {
-    const result = { query: row.query, observed: row.results.length, sourceStatus: row.status };
+    const result = {
+      query: row.query,
+      observed: row.results.length,
+      sourceStatus: row.status,
+      sourceHttp: row.httpStatus,
+      sourceRawCount: row.rawCount,
+      offers: row.results.map(
+        ({
+          title,
+          url,
+          merchant,
+          price,
+          currency,
+          condition,
+          availability,
+          availabilityCheckedAt,
+        }) => ({
+          title,
+          url,
+          merchant,
+          price,
+          currency,
+          condition,
+          availability,
+          availabilityCheckedAt,
+        }),
+      ),
+    };
     for (let i = 0; i < providers.length; i++) {
       const provider = providers[i];
       try {

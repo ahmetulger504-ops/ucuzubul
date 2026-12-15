@@ -28,7 +28,7 @@ jobs:
         id: source
         continue-on-error: true
         run: node scripts/audit-pricelists-electronics.mjs > "$RUNNER_TEMP/pricelists-observed.json"
-      - name: Exercise all five observations through real isolated SearXNG and Firecrawl
+      - name: Exercise observations after consuming both runtime readiness responses
         if: always()
         run: |
           test -s "$RUNNER_TEMP/pricelists-observed.json"
