@@ -79,7 +79,7 @@ describe("v0.3 Shopping Intelligence: Bilingual defects, variants, placeholders 
     expect(switchOled.variantMismatch).toBe(true);
   });
 
-  it("downgrades placeholder/symbolic price confidence and suppresses same-source repost duplicates", async () => {
+  it("downgrades placeholder/symbolic price confidence and deduplicates only identical listing URLs", async () => {
     const placeholder = extractPriceTLDetailed({
       title: "iPhone 13 128 GB 1.000 TL",
       description: "Fiyat temsili yazılmıştır, teklif usulü satılık.",
@@ -94,9 +94,14 @@ describe("v0.3 Shopping Intelligence: Bilingual defects, variants, placeholders 
         description: "İstanbul kutulu.",
       },
       {
-        url: "https://www.sahibinden.com/ilan/iphone-13-repost-b/detay",
+        url: "https://www.sahibinden.com/ilan/iphone-13-repost-a/detay?utm_source=duplicate",
         title: "iPhone 13 128 GB Temiz 23.500 TL",
         description: "İstanbul kutulu.",
+      },
+      {
+        url: "https://www.sahibinden.com/ilan/iphone-13-separate-listing/detay",
+        title: "iPhone 13 128 GB Temiz 23.500 TL",
+        description: "Kutulu.",
       },
       {
         url: "https://dolap.com/urun/iphone-13-128gb-2",
@@ -120,7 +125,7 @@ describe("v0.3 Shopping Intelligence: Bilingual defects, variants, placeholders 
       sources: ["sahibinden", "dolap"],
     });
     const sahibindenRes = res.results.find((r) => r.source === "sahibinden")!;
-    expect(sahibindenRes.listings.length).toBe(1);
+    expect(sahibindenRes.listings.length).toBe(2);
     expect(sahibindenRes.telemetry?.duplicatesRemoved).toBeGreaterThanOrEqual(1);
 
     const est = estimateMarketValue(
@@ -129,8 +134,8 @@ describe("v0.3 Shopping Intelligence: Bilingual defects, variants, placeholders 
         query: "iPhone 13 128 GB",
       },
     );
-    expect(est.sampleSize).toBe(2);
-    expect(est.medianTL).toBe(24000);
+    expect(est.sampleSize).toBe(3);
+    expect(est.medianTL).toBe(23500);
   });
 });
 

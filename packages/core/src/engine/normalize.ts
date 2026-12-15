@@ -1,5 +1,10 @@
 import { sourceRegion } from "../regions.js";
 import { extractForeignPrice } from "../intelligence/foreign-price.js";
+import {
+  classifyItemLifecycle,
+  hasRequestedHandsetStorage,
+  requestsUsedItem,
+} from "../intelligence/item-lifecycle.js";
 import { detectDefects } from "../intelligence/defect-detector.js";
 import { evaluateFreshness } from "../intelligence/freshness.js";
 import { extractPriceTLDetailed } from "../intelligence/price-extractor.js";
@@ -54,11 +59,36 @@ export function normalizeSearchDocument(
   const title = rawTitle.text;
   const description = rawDesc.text;
   if (!title && !description) return null;
-  if (!matchesExactDeviceTitle(options.query, title)) return null;
+  const requestedUsed = requestsUsedItem(options.query);
+  const productQuery = requestedUsed
+    ? options.query
+        .replace(
+          /(?:^|\s)(?:ikinci el|2\.?\s*el|second[- ]hand|pre[- ]owned|used|gebraucht|occasion)(?=\s|$)/gi,
+          " ",
+        )
+        .trim()
+    : options.query;
+  if (!matchesExactDeviceTitle(productQuery, title)) return null;
+  const itemLifecycle = classifyItemLifecycle(title, description);
+  if (
+    requestedUsed &&
+    (itemLifecycle !== "used" || !hasRequestedHandsetStorage(options.query, title))
+  )
+    return null;
 
-  const match = evaluateProductMatch(options.query, title, description);
+  const match = evaluateProductMatch(productQuery, title, description);
   if (!match.matched) return null;
 
+  const published = doc.publishedTime ?? doc.metadata?.publishedTime ?? null;
+  const explicitPublishedMs =
+    typeof published === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/i.test(published)
+      ? Date.parse(published)
+      : NaN;
+  const publishedAt =
+    Number.isFinite(explicitPublishedMs) && explicitPublishedMs <= Date.now()
+      ? new Date(explicitPublishedMs).toISOString()
+      : null;
   const freshness = evaluateFreshness({
     source: options.source,
     url: canonicalUrl,
@@ -114,6 +144,8 @@ export function normalizeSearchDocument(
     negatedDefectTerms: defect.negatedTerms,
     defectSeverity: defect.severity,
     conditionGrade: defect.conditionGrade,
+    itemLifecycle,
+    publishedAt,
     priceConfidence: foreign ? (originalPrice ? 0.55 : 0) : priceInfo.confidence,
     priceSource: foreign ? "none" : priceInfo.source,
     matchScore: match.matchScore,

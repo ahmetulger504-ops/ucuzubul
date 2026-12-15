@@ -121,6 +121,8 @@ export interface ProductMatchResult {
   rejectedReason: string | null;
 }
 
+export type ItemLifecycle = "new" | "used" | "refurbished" | "open_box" | "unknown";
+
 export interface Listing {
   id: string;
   source: MarketplaceSource;
@@ -140,6 +142,10 @@ export interface Listing {
   negatedDefectTerms: string[];
   defectSeverity: DefectSeverity | "none";
   conditionGrade: ConditionGrade;
+  /** Lifecycle explicitly indicated by the listing; distinct from cosmetic/defect grade. */
+  itemLifecycle?: ItemLifecycle;
+  /** Publication timestamp reported by the document, not its observation time. */
+  publishedAt?: string | null;
   priceConfidence: number;
   priceSource: PriceExtractionResult["source"];
   matchScore: number;
