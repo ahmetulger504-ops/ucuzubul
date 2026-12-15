@@ -32,8 +32,8 @@ jobs:
       - name: Run offline reliability regression suite
         run: npm run test:offline
 
-      - name: Run ESLint on core, MCP, API, SDK, and tests
-        run: npx eslint packages/core/src packages/mcp/src packages/api/src packages/sdk-ts/src tests benchmarks
+      - name: Run zero-warning ESLint on the whole project
+        run: npx eslint . --max-warnings=0
 
       - name: Check formatting
         run: npx prettier --check .

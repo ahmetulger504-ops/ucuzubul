@@ -5,7 +5,7 @@ import { LanguageProvider } from "@/lib/i18n";
 import { useUiLanguage } from "@/lib/i18n-context";
 import "./styles.css";
 
-function Demo() {
+export function Demo() {
   const { pick } = useUiLanguage();
   return (
     <>
