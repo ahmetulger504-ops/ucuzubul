@@ -83,7 +83,7 @@ try {
         const json = await r.json();
         assert.deepEqual(
           json.engines.map((item) => item.name),
-          ["permitted_pricelists"],
+          ["permittedpricelists"],
         );
         ready = true;
       }

@@ -2,7 +2,7 @@
 use_default_settings:
   engines:
     keep_only:
-      - permitted_pricelists
+      - permittedpricelists
 server:
   bind_address: "0.0.0.0"
   secret_key: "isolated-audit-ci-only"
@@ -16,7 +16,7 @@ outgoing:
   request_timeout: 10.0
   max_request_timeout: 11.0
 engines:
-  - name: permitted_pricelists
+  - name: permittedpricelists
     engine: json_engine
     enable_http: true
     shortcut: uused

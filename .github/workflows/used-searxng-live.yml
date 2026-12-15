@@ -27,7 +27,7 @@ jobs:
           node-version: "22"
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npm run build -w @ucuzubul/core
-      - name: Start isolated SearXNG
+      - name: Start isolated SearXNG with the registered API engine
         run: |
           docker network create --internal used-audit
           gateway=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' used-audit)
