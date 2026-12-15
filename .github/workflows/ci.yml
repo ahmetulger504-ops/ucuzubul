@@ -40,6 +40,11 @@ jobs:
       - name: Build TanStack Start web app
         run: npm run build
 
+      - name: Verify loopback REST and MCP plus credit guard
+        run: |
+          node scripts/run-local-e2e.mjs
+          node --test tests/live-budget.test.mjs
+
       - name: Run deterministic benchmarks
         run: npm run benchmark
 

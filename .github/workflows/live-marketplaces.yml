@@ -30,6 +30,8 @@ jobs:
       - name: Search operator-approved marketplaces (one call per source)
         env:
           UCUZUBUL_LIVE_SOURCES: ${{ inputs.sources }}
+          UCUZUBUL_APPROVED_LIVE_SOURCES: ${{ vars.UCUZUBUL_APPROVED_LIVE_SOURCES }}
+          UCUZUBUL_FIRECRAWL_FREE_SPEND_CAP: ${{ vars.UCUZUBUL_FIRECRAWL_FREE_SPEND_CAP }}
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
         run: node scripts/live-marketplace-smoke.mjs
       - name: Preserve sanitized report

@@ -1,3 +1,4 @@
+import { LanguagePicker, useUiLanguage } from "@/lib/i18n";
 import {
   REGIONS,
   suggestRegion,
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const { t, pick, regionName, language } = useUiLanguage();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [country, setCountry] = useState<Region | "">("");
@@ -26,6 +28,12 @@ function Index() {
     );
     if (detected) setCountry(detected);
   }, []);
+  useEffect(() => {
+    document.title =
+      language === "en"
+        ? "UcuzBul · Compare second-hand listings"
+        : "UcuzBul · İkinci el ilanları karşılaştır";
+  }, [language]);
   const { push: pushHistory } = useSearchHistory();
 
   const submit = (val: string) => {
@@ -63,7 +71,10 @@ function Index() {
           </span>
           <span className="text-lg font-bold tracking-tight">UcuzBul</span>
         </div>
-        <nav className="text-sm text-muted-foreground">Ülkeye göre pazaryerleri</nav>
+        <nav className="flex items-center gap-2 text-sm text-muted-foreground">
+          <LanguagePicker />
+          {t("Ülkeye göre pazaryerleri")}
+        </nav>
       </header>
 
       <main className="mx-auto max-w-3xl px-6 pt-16 pb-24 text-center sm:pt-24">
@@ -75,18 +86,24 @@ function Index() {
           }}
         >
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--color-brand)" }} />
-          {country ? `${regionSources(country).length} pazaryeri, tek arama` : "Önce bir ülke seç"}
+          {country
+            ? pick(
+                `${regionSources(country).length} pazaryeri, tek arama`,
+                `${regionSources(country).length} marketplaces, one search`,
+              )
+            : t("Önce bir ülke seç")}
         </span>
         <h1 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-6xl">
-          İkinci elin en <span style={{ color: "var(--color-brand)" }}>ucuzunu</span> bul.
+          {pick("İkinci elin en ucuzunu bul.", "Find the lowest second-hand prices.")}
         </h1>
         <p className="mt-4 text-base text-muted-foreground sm:text-lg">
-          Ürününü yaz, seçili ülkedeki pazaryerlerinde arayalım. Açıklamada kusur belirtilen
-          ilanları otomatik gizleyelim.
+          {t(
+            "Ürününü yaz, seçili ülkedeki pazaryerlerinde arayalım. Açıklamada kusur belirtilen ilanları otomatik gizleyelim.",
+          )}
         </p>
 
         <label className="mt-6 inline-flex items-center gap-2 text-sm">
-          Arama ülkesi
+          {t("Arama ülkesi")}
           <select
             className="rounded-lg border bg-card p-2"
             value={country}
@@ -95,18 +112,19 @@ function Index() {
             }}
           >
             <option value="" disabled>
-              Ülke seç
+              {t("Ülke seç")}
             </option>
             {Object.entries(REGIONS).map(([code, r]) => (
               <option key={code} value={code}>
-                {r.label}
+                {regionName(code, r.label)}
               </option>
             ))}
           </select>
         </label>
         <p className="text-xs text-muted-foreground">
-          Ülke cihazın dil ve saat diliminden önerilir. Belirsiz ya da desteklenmeyen konumlarda
-          ülkeyi sen seçersin. GPS kullanılmaz.
+          {t(
+            "Ülke cihazın dil ve saat diliminden önerilir. Belirsiz ya da desteklenmeyen konumlarda ülkeyi sen seçersin. GPS kullanılmaz.",
+          )}
         </p>
         <form
           onSubmit={(e) => {
@@ -120,7 +138,7 @@ function Index() {
             onChange={setQ}
             onSubmit={submit}
             autoFocus
-            placeholder="Örn: iPhone 13, Nike Air Force 1, kanepe, PS5"
+            placeholder={t("Örn: iPhone 13, Nike Air Force 1, kanepe, PS5")}
             containerClassName="w-full flex-1"
             inputClassName="w-full rounded-xl bg-transparent px-4 py-3 text-base outline-none placeholder:text-muted-foreground"
           />
@@ -133,13 +151,13 @@ function Index() {
               color: "var(--color-brand-foreground)",
             }}
           >
-            Ara
+            {t("Ara")}
           </button>
         </form>
 
         <div className="mx-auto mt-6 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-          <span>Popüler:</span>
-          {["iPhone 13", "PlayStation 5", "Nike Air Force", "IKEA kanepe"].map((s) => (
+          <span>{t("Popüler:")}</span>
+          {["iPhone 13", "PlayStation 5", "Nike Air Force", t("IKEA kanepe")].map((s) => (
             <button
               key={s}
               onClick={() => setQ(s)}
@@ -153,16 +171,16 @@ function Index() {
         <div className="mt-16 grid gap-4 sm:grid-cols-3">
           {[
             {
-              t: "Bölgesel site seçimi",
-              d: "Ülkeye uygun kayıtlı kaynaklar otomatik seçilir.",
+              t: t("Bölgesel site seçimi"),
+              d: t("Ülkeye uygun kayıtlı kaynaklar otomatik seçilir."),
             },
             {
-              t: "Kusurlu ilanları gizle",
-              d: "Açıklamada 'kırık, arızalı, hasarlı' geçen ilanları eleriz.",
+              t: t("Kusurlu ilanları gizle"),
+              d: t("Açıklamada 'kırık, arızalı, hasarlı' geçen ilanları eleriz."),
             },
             {
-              t: "En ucuza sırala",
-              d: "Fiyata, şehre, kaynağa göre detaylı filtre.",
+              t: t("En ucuza sırala"),
+              d: t("Fiyata, şehre, kaynağa göre detaylı filtre."),
             },
           ].map((f) => (
             <div key={f.t} className="rounded-2xl border border-border bg-card p-5 text-left">

@@ -1,3 +1,5 @@
+import { commercePaths } from "./commerce-schema.js";
+
 /**
  * Generates an OpenAPI 3.1.0 specification for the UcuzuBul REST API
  * compatible with ChatGPT Actions, Swagger UI, and code generators.
@@ -55,6 +57,7 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
       },
     },
     paths: {
+      ...commercePaths,
       "/health": {
         get: {
           operationId: "getHealth",

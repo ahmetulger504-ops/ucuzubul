@@ -1,3 +1,4 @@
+import { canonicalProductTerms } from "./product-aliases.js";
 import { escapeRegExp, foldTurkish, hasTurkishPhrase, tokenizeTurkish } from "../text/turkish.js";
 import type { ProductMatchResult } from "../types.js";
 
@@ -25,6 +26,12 @@ export const ACCESSORY_TERMS: readonly string[] = [
   "askılık",
   "phone case",
   "screen protector",
+  "handyhülle",
+  "schutzfolie",
+  "coque smartphone",
+  "funda para móvil",
+  "custodia per telefono",
+  "telefoonhoesje",
 ] as const;
 
 export const NON_PRODUCT_JUNK_TERMS: readonly string[] = [
@@ -117,7 +124,7 @@ export function evaluateProductMatch(
   query = normalizeUnits(query);
   title = normalizeUnits(title);
   description = normalizeUnits(description);
-  const qTokens = Array.from(new Set(tokenizeTurkish(query)));
+  const qTokens = Array.from(new Set(tokenizeTurkish(canonicalProductTerms(query))));
   const foldedQuery = expandHaystackSynonyms(foldTurkish(query));
 
   // Filter accessories unless the user explicitly searched for an accessory
@@ -173,8 +180,8 @@ export function evaluateProductMatch(
   }
 
   const haystack = `${title} ${description}`;
-  const foldedTitle = expandHaystackSynonyms(foldTurkish(title));
-  const foldedHay = expandHaystackSynonyms(foldTurkish(haystack));
+  const foldedTitle = expandHaystackSynonyms(foldTurkish(canonicalProductTerms(title)));
+  const foldedHay = expandHaystackSynonyms(foldTurkish(canonicalProductTerms(haystack)));
 
   const matchedTokens: string[] = [];
   let weightedHits = 0;

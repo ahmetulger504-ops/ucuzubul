@@ -1,0 +1,7 @@
+# Conservative commerce utilities
+
+- `estimateLandedCost` accepts same-currency quotes in minor units, dates, sources and explicit included/not-applicable cost components. Unknown components do not become zero. The total is an estimate, never a tax determination. Supply an independently verified restriction check, import regime and origin separately from dispatch country. The routine contacts no carrier or regulator and contains no tariff tables.
+- `discoverMarketplaces` looks up preconfigured candidates per country. Nothing in the output grants automated access or proves a live search works. Unsupported country codes return no sources.
+- `compareNewAndUsed` requires an operator-verified exact model/variant key, explicit condition, evidence, equivalent currency and authorized catalog or verified manual provenance. The difference is based on item quotes, not on an estimated landed total. Unverified, unknown and refurbished items are not inferred as used.
+
+For Turkey consult the Ministry of Trade's [post/courier FAQ](https://www.ticaret.gov.tr/gumruk-islemleri/sikca-sorulan-sorular/bireysel/posta-ve-hizli-kargo-muafiyeti), [commercial import FAQ](https://ticaret.gov.tr/gumruk-islemleri/sikca-sorulan-sorular/ticari/ithalat) and [tariff guidance](https://ticaret.gov.tr/gumruk-islemleri/sikca-sorulan-sorular/ticari/tarife). Obtain current carrier and applicable tax/duty/brokerage quotes before using the estimate. Do not reuse historic flat rates or treat a country code as proof of customs origin.

@@ -70,6 +70,51 @@ if (process.argv.includes("--verify-persistence")) {
   assert.ok(all.listings.some((item) => item.priceTL === 14500 && item.hasDefect));
   const spec = await json("/openapi.json", { auth: false });
   assert.ok(spec.paths["/v1/search"]);
+  assert.ok(spec.paths["/v1/commerce/landed-cost"]);
+  const evidence = { source: "synthetic carrier quote", observedOn: "2026-12-15" };
+  const discovered = await json("/v1/commerce/marketplaces", { body: { country: "de" } });
+  assert.equal(discovered.country, "DE");
+  assert.ok(
+    discovered.candidates.some((item) => item.source === "kleinanzeigen" && !item.liveVerified),
+  );
+  const landed = await json("/v1/commerce/landed-cost", {
+    body: {
+      currency: "TRY",
+      dispatchCountry: "DE",
+      destinationCountry: "TR",
+      originCountry: null,
+      regime: "personal",
+      restriction: "unknown",
+      components: {
+        item: { kind: "quoted", quote: { ...evidence, currency: "TRY", minor: 10000 } },
+      },
+    },
+  });
+  assert.equal(landed.knownSubtotalMinor, 10000);
+  assert.equal(landed.totalMinor, null);
+  assert.equal(landed.evidenceBasis, "caller_supplied_not_independently_verified");
+  const offer = (id, condition, minor) => ({
+    id,
+    condition,
+    modelKey: "iphone13-128",
+    exactModelEvidence: evidence,
+    conditionEvidence: evidence,
+    provenance: "authorized_catalog",
+    price: { ...evidence, currency: "TRY", minor },
+  });
+  const compared = await json("/v1/commerce/compare-conditions", {
+    body: {
+      modelKey: "iphone13-128",
+      currency: "TRY",
+      offers: [offer("new", "new", 12000), offer("used", "used", 9500)],
+    },
+  });
+  assert.equal(compared.differenceMinor, 2500);
+  assert.equal(
+    (await request("/v1/commerce/compare-conditions", { body: { currency: "TRY" } })).status,
+    400,
+  );
+  console.log("PASS: commerce discovery, incomplete landed cost and condition comparison routes");
   const watch = await json("/v1/tracker", {
     body: { action: "watch", query: watchQuery, targetPriceTL: 20000 },
   });

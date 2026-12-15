@@ -1,3 +1,5 @@
+import { compareNewAndUsed, discoverMarketplaces, estimateLandedCost } from "@ucuzubul/core";
+import { ConditionCompareSchema, DiscoverySchema, LandedCostSchema } from "./commerce-schema.js";
 import { sourceRegion, extractForeignPrice, regionalPrice, type Region } from "@ucuzubul/core";
 import { timingSafeEqual } from "node:crypto";
 import {
@@ -150,7 +152,7 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
   const originalPrice = foreign
     ? extractForeignPrice(cleanTitle.text, cleanDesc.text, region)
     : undefined;
-  const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`);
+  const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`, region);
   const freshness = input.url
     ? evaluateFreshness({
         source: input.source,
@@ -341,6 +343,25 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
             message: "Valid Bearer token required.",
           });
         }
+      }
+
+      if (path === "/v1/commerce/marketplaces" && req.method === "POST") {
+        const body = await parseBody(req, DiscoverySchema);
+        return json(200, { country: body.country, candidates: discoverMarketplaces(body.country) });
+      }
+      if (path === "/v1/commerce/landed-cost" && req.method === "POST") {
+        const body = await parseBody(req, LandedCostSchema);
+        return json(200, {
+          ...estimateLandedCost(body),
+          evidenceBasis: "caller_supplied_not_independently_verified",
+        });
+      }
+      if (path === "/v1/commerce/compare-conditions" && req.method === "POST") {
+        const body = await parseBody(req, ConditionCompareSchema);
+        return json(200, {
+          ...compareNewAndUsed(body.modelKey, body.currency, body.offers),
+          evidenceBasis: "caller_supplied_not_independently_verified",
+        });
       }
 
       if (path === "/v1/search" && req.method === "POST") {

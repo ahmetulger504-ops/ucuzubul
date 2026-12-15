@@ -1,3 +1,5 @@
+import { translateListing } from "@/lib/listing-translation.functions";
+import { LanguagePicker, useUiLanguage } from "@/lib/i18n";
 import {
   REGIONS,
   regionSources,
@@ -76,6 +78,7 @@ function parseSources(csv: string, available: MarketplaceSource[]): MarketplaceS
 }
 
 function SearchPage() {
+  const { t, pick, regionName, language } = useUiLanguage();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/search" });
   const country: Region = isRegion(search.country) ? search.country : "TR";
@@ -92,6 +95,10 @@ function SearchPage() {
   const ALL_SOURCES = regionSources(country);
   const sources = parseSources(search.sources, ALL_SOURCES);
   const query = search.q.trim();
+  useEffect(() => {
+    const label = language === "en" ? "Search results" : "Arama sonuçları";
+    document.title = query ? `${query} · ${label} · UcuzBul` : `${label} · UcuzBul`;
+  }, [language, query]);
   const {
     keywords: exclusions,
     add: addExclusion,
@@ -110,7 +117,7 @@ function SearchPage() {
 
   const searchFn = useServerFn(searchMarketplaces);
 
-  const { data, isFetching, isError, error, refetch } = useQuery<SearchResponse>({
+  const { data, isFetching, isError, refetch } = useQuery<SearchResponse>({
     queryKey: ["marketplace-search", query, country, sources.join(",")],
     enabled: query.length >= 2 && query.length <= 120 && sources.length > 0,
     staleTime: 60_000,
@@ -225,7 +232,7 @@ function SearchPage() {
                 updateSearch({ q: val });
               }
             }}
-            className="ml-auto flex flex-1 max-w-xl items-center gap-1 rounded-xl border border-border bg-background pr-1"
+            className="ml-auto flex min-w-0 flex-1 max-w-xl items-center gap-1 rounded-xl border border-border bg-background pr-1"
           >
             <SearchAutocomplete
               value={headerQ}
@@ -237,8 +244,8 @@ function SearchPage() {
                   updateSearch({ q: val });
                 }
               }}
-              placeholder="Ürün ara..."
-              containerClassName="flex-1"
+              placeholder={t("Ürün ara...")}
+              containerClassName="min-w-0 flex-1"
               inputClassName="w-full rounded-xl bg-transparent px-4 py-2 text-sm outline-none"
             />
             <button
@@ -249,16 +256,17 @@ function SearchPage() {
                 color: "var(--color-brand-foreground)",
               }}
             >
-              Ara
+              {t("Ara")}
             </button>
           </form>
+          <LanguagePicker />
         </div>
       </header>
 
       <main className="mx-auto grid max-w-6xl gap-6 px-6 py-6 lg:grid-cols-[280px_1fr]">
         {/* Filters */}
         <aside className="space-y-5 lg:sticky lg:top-6 lg:self-start">
-          <FilterCard title="Doğrulama modu">
+          <FilterCard title={t("Doğrulama modu")}>
             <label className="flex items-start gap-2 rounded-lg p-2 hover:bg-muted">
               <input
                 type="radio"
@@ -268,9 +276,9 @@ function SearchPage() {
                 className="mt-1"
               />
               <div>
-                <div className="text-sm font-medium">Sadece sıkıntısız</div>
+                <div className="text-sm font-medium">{t("Sadece sıkıntısız")}</div>
                 <div className="text-xs text-muted-foreground">
-                  Açıklamada kusur/hasar geçen ilanlar gizlenir.
+                  {t("Açıklamada kusur/hasar geçen ilanlar gizlenir.")}
                 </div>
               </div>
             </label>
@@ -283,16 +291,17 @@ function SearchPage() {
                 className="mt-1"
               />
               <div>
-                <div className="text-sm font-medium">Hepsi</div>
+                <div className="text-sm font-medium">{t("Hepsi")}</div>
                 <div className="text-xs text-muted-foreground">
-                  Tüm ilanları göster, kusurlulara uyarı işareti ekle.
+                  {t("Tüm ilanları göster, kusurlulara uyarı işareti ekle.")}
                 </div>
               </div>
             </label>
           </FilterCard>
 
-          <FilterCard title="Arama ülkesi">
+          <FilterCard title={t("Arama ülkesi")}>
             <select
+              aria-label={t("Arama ülkesi")}
               value={country}
               className="w-full rounded-lg border bg-background p-2"
               onChange={(e) => {
@@ -308,19 +317,19 @@ function SearchPage() {
             >
               {Object.entries(REGIONS).map(([code, r]) => (
                 <option key={code} value={code}>
-                  {r.label}
+                  {regionName(code, r.label)}
                 </option>
               ))}
             </select>
             {country !== "TR" && (
               <p className="mt-2 text-xs text-muted-foreground">
-                Yabancı dilde kusur analizi sınırlıdır; kargo ve teslimat doğrulanmaz.
+                {t("Yabancı dilde kusur analizi sınırlıdır; kargo ve teslimat doğrulanmaz.")}
               </p>
             )}
           </FilterCard>
-          <FilterCard title="Gösterim para birimi">
+          <FilterCard title={t("Gösterim para birimi")}>
             <select
-              aria-label="Gösterim para birimi"
+              aria-label={t("Gösterim para birimi")}
               className="w-full rounded-lg border bg-background p-2"
               value={displayCurrency}
               onChange={(e) => {
@@ -328,7 +337,7 @@ function SearchPage() {
                 if (next === "" || isDisplayCurrency(next)) setDisplayCurrency(next);
               }}
             >
-              <option value="">Orijinal fiyat</option>
+              <option value="">{t("Orijinal fiyat")}</option>
               {DISPLAY_CURRENCIES.map((code) => (
                 <option key={code} value={code}>
                   {code}
@@ -338,15 +347,18 @@ function SearchPage() {
             {convert && (
               <p className="mt-2 text-xs text-muted-foreground" role="status">
                 {rates.isFetching
-                  ? "Referans kur alınıyor."
+                  ? t("Referans kur alınıyor.")
                   : rates.data
-                    ? `Frankfurter referans kuru, ${rates.data.date}. Kargo, vergi ve ödeme kuru dahil değil.`
-                    : "Referans kur alınamadı. Yalnızca orijinal fiyat gösteriliyor."}
+                    ? pick(
+                        `Frankfurter referans kuru, ${rates.data.date}. Kargo, vergi ve ödeme kuru dahil değil.`,
+                        `Frankfurter reference rates, ${rates.data.date}. Excludes shipping, taxes and payment exchange rates.`,
+                      )
+                    : t("Referans kur alınamadı. Yalnızca orijinal fiyat gösteriliyor.")}
               </p>
             )}
           </FilterCard>
 
-          <FilterCard title="Kaynak siteler">
+          <FilterCard title={t("Kaynak siteler")}>
             {ALL_SOURCES.map((s) => (
               <label
                 key={s}
@@ -362,27 +374,35 @@ function SearchPage() {
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {!sources.includes(s)
-                    ? "Seçili değil"
+                    ? t("Seçili değil")
                     : isFetching
-                      ? "Aranıyor"
+                      ? t("Aranıyor")
                       : data?.results.find((r) => r.source === s)?.error
-                        ? "Arama hatası"
+                        ? t("Arama hatası")
                         : !data
-                          ? "Henüz aranmadı"
-                          : `${perSourceCount[s] ?? 0} sonuç`}
+                          ? t("Henüz aranmadı")
+                          : pick(
+                              `${perSourceCount[s] ?? 0} sonuç`,
+                              `${perSourceCount[s] ?? 0} results`,
+                            )}
                 </span>
               </label>
             ))}
           </FilterCard>
 
-          <FilterCard title={`Fiyat aralığı (${REGIONS[country].currency})`}>
+          <FilterCard
+            title={pick(
+              `Fiyat aralığı (${REGIONS[country].currency})`,
+              `Price range (${REGIONS[country].currency})`,
+            )}
+          >
             <div className="flex items-center gap-2">
               <input
                 type="number"
                 min={0}
                 value={search.min || ""}
                 onChange={(e) => updateSearch({ min: Number(e.target.value) || 0 })}
-                placeholder="En az"
+                placeholder={t("En az")}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
               />
               <span className="text-muted-foreground">–</span>
@@ -391,49 +411,51 @@ function SearchPage() {
                 min={0}
                 value={search.max || ""}
                 onChange={(e) => updateSearch({ max: Number(e.target.value) || 0 })}
-                placeholder="En çok"
+                placeholder={t("En çok")}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
               />
             </div>
           </FilterCard>
 
           {country === "TR" && (
-            <FilterCard title="Şehir">
+            <FilterCard title={t("Şehir")}>
               <input
                 type="text"
                 value={search.city}
                 onChange={(e) => updateSearch({ city: e.target.value })}
-                placeholder="Örn: İstanbul"
+                placeholder={t("Örn: İstanbul")}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
               />
             </FilterCard>
           )}
-          <FilterCard title="Sıralama">
+          <FilterCard title={t("Sıralama")}>
             <select
+              aria-label={t("Sıralama")}
               value={search.sort}
               onChange={(e) => updateSearch({ sort: e.target.value })}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
             >
-              <option value="cheap">En ucuz</option>
-              <option value="expensive">En pahalı</option>
+              <option value="cheap">{t("En ucuz")}</option>
+              <option value="expensive">{t("En pahalı")}</option>
             </select>
           </FilterCard>
 
-          <FilterCard title="Fiyat bilgisi">
+          <FilterCard title={t("Fiyat bilgisi")}>
             <label className="flex items-center gap-2 rounded-lg p-2 hover:bg-muted">
               <input
                 type="checkbox"
                 checked={search.priced === 1}
                 onChange={(e) => updateSearch({ priced: e.target.checked ? 1 : 0 })}
               />
-              <span className="text-sm">Fiyatsız ilanları gizle</span>
+              <span className="text-sm">{t("Fiyatsız ilanları gizle")}</span>
             </label>
           </FilterCard>
 
-          <FilterCard title="Asla gösterme (kendi kuralların)">
+          <FilterCard title={t("Asla gösterme (kendi kuralların)")}>
             <p className="px-1 pb-1 text-xs text-muted-foreground">
-              Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında saklanır, aramalar
-              arası korunur.
+              {t(
+                "Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında saklanır, aramalar arası korunur.",
+              )}
             </p>
             <form
               onSubmit={(e) => {
@@ -448,7 +470,7 @@ function SearchPage() {
                 type="text"
                 value={exclusionInput}
                 onChange={(e) => setExclusionInput(e.target.value)}
-                placeholder="Örn: kılıf, replika"
+                placeholder={t("Örn: kılıf, replika")}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
               />
               <button
@@ -459,7 +481,7 @@ function SearchPage() {
                   color: "var(--color-brand-foreground)",
                 }}
               >
-                Ekle
+                {t("Ekle")}
               </button>
             </form>
             {exclusions.length > 0 && (
@@ -471,7 +493,7 @@ function SearchPage() {
                       type="button"
                       onClick={() => removeExclusion(k)}
                       className="group inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-destructive/50 hover:text-destructive"
-                      title="Kaldırmak için tıkla"
+                      title={t("Kaldırmak için tıkla")}
                     >
                       <span>{k}</span>
                       <span className="text-muted-foreground group-hover:text-destructive">×</span>
@@ -483,7 +505,7 @@ function SearchPage() {
                   onClick={clearExclusions}
                   className="mt-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
                 >
-                  Tümünü temizle
+                  {t("Tümünü temizle")}
                 </button>
               </>
             )}
@@ -494,25 +516,27 @@ function SearchPage() {
         <section className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-baseline gap-3">
             <h1 className="text-2xl font-bold tracking-tight">
-              {query ? `“${query}” için sonuçlar` : "Ürün ara"}
+              {query ? pick(`“${query}” için sonuçlar`, `Results for “${query}”`) : t("Ürün ara")}
             </h1>
             {data && (
               <span className="text-sm text-muted-foreground">
-                {filtered.length} gösteriliyor · {stats.total} bulundu · {stats.clean} sıkıntısız ·{" "}
-                {stats.priced} fiyatlı
+                {pick(
+                  `${filtered.length} gösteriliyor · ${stats.total} bulundu · ${stats.clean} kusur belirtilmemiş · ${stats.priced} fiyatlı`,
+                  `${filtered.length} shown · ${stats.total} found · ${stats.clean} with no detected defect · ${stats.priced} with prices`,
+                )}
               </span>
             )}
           </div>
 
           {!query && (
             <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-              Aramaya başlamak için üstteki kutucuğa ürün adı yaz.
+              {t("Aramaya başlamak için üstteki kutucuğa ürün adı yaz.")}
             </div>
           )}
 
           {query && (query.length < 2 || query.length > 120) && (
             <div role="alert" className="rounded-xl border border-border bg-card p-4 text-sm">
-              Ürün adı 2–120 karakter arasında olmalıdır.
+              {t("Ürün adı 2–120 karakter arasında olmalıdır.")}
             </div>
           )}
           {query && isFetching && !data && <SkeletonList />}
@@ -527,9 +551,11 @@ function SearchPage() {
                 <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-muted border-t-foreground" />
                 <div>
                   <div className="font-semibold">
-                    Sahibinden, Dolap, Letgo ve Gardrops taranıyor…
+                    {pick("Seçilen kaynaklar aranıyor…", "Searching selected sources…")}
                   </div>
-                  <div className="text-xs text-muted-foreground">Bu birkaç saniye sürebilir.</div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("Bu birkaç saniye sürebilir.")}
+                  </div>
                 </div>
               </div>
             </div>
@@ -537,13 +563,15 @@ function SearchPage() {
 
           {isError && (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
-              <div className="font-semibold text-destructive">Arama başarısız oldu.</div>
-              <div className="mt-1 text-muted-foreground">{(error as Error)?.message}</div>
+              <div className="font-semibold text-destructive">{t("Arama başarısız oldu.")}</div>
+              <div className="mt-1 text-muted-foreground">
+                {pick("Kaynaklara tekrar bağlanmayı dene.", "Try connecting to the sources again.")}
+              </div>
               <button
                 onClick={() => refetch()}
                 className="mt-3 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium"
               >
-                Tekrar dene
+                {t("Tekrar dene")}
               </button>
             </div>
           )}
@@ -553,13 +581,14 @@ function SearchPage() {
               <SourceStatus response={data} />
               {data.telemetry?.provider === "authorized_local_catalog" && (
                 <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
-                  Yerel katalog modu: Bu sonuçlar canlı pazaryeri verisi değildir. Örnek katalog
-                  kullanılıyorsa fiyatlar ve ilanlar temsili olabilir.
+                  {t(
+                    "Yerel katalog modu: Bu sonuçlar canlı pazaryeri verisi değildir. Örnek katalog kullanılıyorsa fiyatlar ve ilanlar temsili olabilir.",
+                  )}
                 </div>
               )}
               {data.status === "partial" && (
                 <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
-                  Bazı kaynaklar yanıt vermedi. Sonuçlar eksik olabilir.
+                  {t("Bazı kaynaklar yanıt vermedi. Sonuçlar eksik olabilir.")}
                 </div>
               )}
               {data.status === "unavailable" && (
@@ -567,16 +596,17 @@ function SearchPage() {
                   role="alert"
                   className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
                 >
-                  Kaynaklara ulaşılamadı. Bu durum ürünün satışta olmadığı anlamına gelmez.
+                  {t("Kaynaklara ulaşılamadı. Bu durum ürünün satışta olmadığı anlamına gelmez.")}
                   <button onClick={() => refetch()} className="ml-3 underline">
-                    Tekrar dene
+                    {t("Tekrar dene")}
                   </button>
                 </div>
               )}
               {data.status === "unavailable" ? null : filtered.length === 0 && !isFetching ? (
                 <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-                  Filtrelere uyan ilan bulunamadı. Doğrulama modunu &quot;Hepsi&quot; yaparak tüm
-                  ilanları görebilirsin.
+                  {t(
+                    "Filtrelere uyan ilan bulunamadı. Doğrulama modunu &quot;Hepsi&quot; yaparak tüm ilanları görebilirsin.",
+                  )}
                 </div>
               ) : (
                 <ul className="grid gap-3">
@@ -594,8 +624,9 @@ function SearchPage() {
           )}
 
           <p className="pt-4 text-xs text-muted-foreground">
-            Not: Kusur filtresi anahtar kelime bazlıdır ve %100 garanti vermez. Satın almadan önce
-            ilanı orijinal kaynakta mutlaka kontrol et.
+            {t(
+              "Not: Kusur filtresi anahtar kelime bazlıdır ve %100 garanti vermez. Satın almadan önce ilanı orijinal kaynakta mutlaka kontrol et.",
+            )}
           </p>
         </section>
       </main>
@@ -615,6 +646,7 @@ function FilterCard({ title, children }: { title: string; children: React.ReactN
 }
 
 function SourceStatus({ response }: { response: SearchResponse }) {
+  const { t, pick } = useUiLanguage();
   return (
     <div className="flex flex-wrap gap-2">
       {response.results.map((r) => (
@@ -625,10 +657,10 @@ function SourceStatus({ response }: { response: SearchResponse }) {
               ? "border-destructive/40 bg-destructive/10 text-destructive"
               : "border-border bg-card text-muted-foreground"
           }`}
-          title={r.error ?? ""}
+          title={r.error ? pick("Kaynak yanıt vermedi", "Source did not respond") : undefined}
         >
           <span className="font-semibold text-foreground">{SOURCE_LABEL[r.source]}</span>
-          {r.error ? "hata" : `${r.listings.length} ilan`}
+          {r.error ? t("hata") : pick(`${r.listings.length} ilan`, `${r.listings.length} listings`)}
         </span>
       ))}
     </div>
@@ -654,6 +686,30 @@ function ListingCard({
   displayCurrency: DisplayCurrency | "";
   rates?: RateSnapshot | null;
 }) {
+  const { t, pick, locale, language } = useUiLanguage();
+  const translate = useServerFn(translateListing);
+  const [working, setWorking] = useState(false);
+  const [translation, setTranslation] = useState<{
+    title: string;
+    description: string;
+    target: "tr" | "en";
+  } | null>(null);
+  const [unavailable, setUnavailable] = useState<"tr" | "en" | null>(null);
+  const requestTranslation = async () => {
+    setWorking(true);
+    setUnavailable(null);
+    try {
+      const result = await translate({
+        data: { title: listing.title, description: listing.description, target: language },
+      });
+      setTranslation(result);
+      if (!result) setUnavailable(language);
+    } catch {
+      setUnavailable(language);
+    } finally {
+      setWorking(false);
+    }
+  };
   const original =
     listing.priceTL !== null
       ? { amount: listing.priceTL, currency: "TRY" as const }
@@ -676,7 +732,7 @@ function ListingCard({
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-            görsel yok
+            {t("görsel yok")}
           </div>
         )}
       </div>
@@ -701,24 +757,54 @@ function ListingCard({
           </span>
         </div>
         <p className="mt-1 line-clamp-2 text-xs text-muted-foreground sm:text-sm">
-          {listing.description || "Açıklama yok."}
+          {listing.description || t("Açıklama yok.")}
         </p>
+        <div className="mt-2 space-y-1 text-xs">
+          <button
+            type="button"
+            disabled={working}
+            onClick={requestTranslation}
+            className="underline disabled:opacity-50"
+          >
+            {working
+              ? pick("Çevriliyor…", "Translating…")
+              : pick("İlanı Türkçeye çevir", "Translate listing into English")}
+          </button>
+          <div role="status">
+            {unavailable === language && (
+              <p>
+                {pick(
+                  "Yerel çeviri şu anda kullanılamıyor.",
+                  "Local translation is currently unavailable.",
+                )}
+              </p>
+            )}
+            {translation?.target === language && (
+              <div lang={language}>
+                <p className="font-semibold">
+                  {pick("Makine çevirisi", "Machine translation")}: {translation.title}
+                </p>
+                <p>{translation.description}</p>
+              </div>
+            )}
+          </div>
+        </div>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
           <div className="text-lg font-bold sm:text-xl">
             {listing.priceTL !== null
-              ? `${listing.priceTL.toLocaleString("tr-TR")} ₺`
+              ? `${listing.priceTL.toLocaleString(locale)} ₺`
               : listing.originalPrice
-                ? new Intl.NumberFormat("tr-TR", {
+                ? new Intl.NumberFormat(locale, {
                     style: "currency",
                     currency: listing.originalPrice.currency,
                   }).format(listing.originalPrice.amount)
-                : "Fiyat belirtilmemiş"}
+                : t("Fiyat belirtilmemiş")}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {converted !== null && displayCurrency && (
               <span>
-                Yaklaşık{" "}
-                {new Intl.NumberFormat("tr-TR", {
+                {pick("Yaklaşık", "Approximately")}{" "}
+                {new Intl.NumberFormat(locale, {
                   style: "currency",
                   currency: displayCurrency,
                 }).format(converted)}
@@ -727,18 +813,22 @@ function ListingCard({
             {listing.city && <span>{listing.city}</span>}
             {(listing.priceTL !== null || listing.originalPrice) &&
               listing.priceConfidence < 0.5 && (
-                <span className="rounded-md border border-border px-2 py-0.5">Fiyat belirsiz</span>
+                <span className="rounded-md border border-border px-2 py-0.5">
+                  {t("Fiyat belirsiz")}
+                </span>
               )}
             {listing.variantMismatch && (
               <span className="rounded-md border border-border px-2 py-0.5">
-                Model farklı olabilir
+                {t("Model farklı olabilir")}
               </span>
             )}
             {listing.freshnessStatus === "stale" && (
-              <span className="rounded-md border border-border px-2 py-0.5">Eski ilan</span>
+              <span className="rounded-md border border-border px-2 py-0.5">{t("Eski ilan")}</span>
             )}
             {listing.availabilityStatus === "reserved" && (
-              <span className="rounded-md border border-border px-2 py-0.5">Rezerve olabilir</span>
+              <span className="rounded-md border border-border px-2 py-0.5">
+                {t("Rezerve olabilir")}
+              </span>
             )}
             {listing.hasDefect && (
               <span
@@ -748,15 +838,21 @@ function ListingCard({
                   color: "oklch(0.55 0.18 30)",
                   background: "oklch(0.97 0.03 30)",
                 }}
-                title={`Uyarı: ${listing.matchedDefectTerms.join(", ")}`}
+                title={pick(
+                  `Uyarı: ${listing.matchedDefectTerms.join(", ")}`,
+                  `Warning: ${listing.matchedDefectTerms.join(", ")}`,
+                )}
               >
-                ⚠ kusur geçiyor
+                {t("⚠ kusur geçiyor")}
               </span>
             )}
             {!listing.hasDefect && listing.hasWarning && (
               <span
                 className="rounded-md border border-border bg-muted px-2 py-0.5 text-muted-foreground"
-                title={`Not: ${listing.matchedWarningTerms.join(", ")}`}
+                title={pick(
+                  `Not: ${listing.matchedWarningTerms.join(", ")}`,
+                  `Note: ${listing.matchedWarningTerms.join(", ")}`,
+                )}
               >
                 {listing.matchedWarningTerms[0]}
               </span>
@@ -767,7 +863,7 @@ function ListingCard({
               rel="noopener noreferrer"
               className="rounded-md border border-border px-2 py-1 font-medium text-foreground hover:bg-muted"
             >
-              İlana git ↗
+              {t("İlana git ↗")}
             </a>
           </div>
         </div>

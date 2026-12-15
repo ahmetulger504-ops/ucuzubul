@@ -48,11 +48,25 @@ const DEFECT_MATCHERS = DEFECT_RULES.map((rule) => {
 });
 
 const REGIONAL_DEFECT_PHRASES: Partial<Record<Region, readonly string[]>> = {
-  DE: ["display gesprungen", "startet nicht", "funktioniert nicht", "nur für ersatzteile"],
-  FR: ["écran cassé", "ne s’allume pas", "ne s'allume pas", "ne fonctionne pas", "pour pièces"],
-  ES: ["pantalla rota", "no enciende", "no funciona", "para piezas"],
-  IT: ["schermo rotto", "non si accende", "non funziona", "per ricambi"],
-  NL: ["scherm gebarsten", "gaat niet aan", "werkt niet", "voor onderdelen"],
+  DE: [
+    "display gesprungen",
+    "startet nicht",
+    "displaybruch",
+    "wird nicht geladen",
+    "funktioniert nicht",
+    "nur für ersatzteile",
+  ],
+  FR: [
+    "écran cassé",
+    "ne s’allume pas",
+    "ne s'allume pas",
+    "ne fonctionne pas",
+    "ne charge pas",
+    "pour pièces",
+  ],
+  ES: ["pantalla rota", "no enciende", "no funciona", "no carga", "para piezas"],
+  IT: ["schermo rotto", "non si accende", "non funziona", "non si carica", "per ricambi"],
+  NL: ["scherm gebarsten", "gaat niet aan", "werkt niet", "laadt niet op", "voor onderdelen"],
 };
 
 function findDefectMatch(
@@ -155,7 +169,7 @@ export function detectDefects(text: string | null | undefined, region?: Region):
   }
 
   if (region) {
-    const lower = text.normalize("NFC").toLowerCase();
+    const lower = text.normalize("NFC").toLowerCase().replaceAll("\u2019", "\u0027");
     const clauses = lower.split(/[.,;!?\n]/u);
     for (const term of REGIONAL_DEFECT_PHRASES[region] ?? []) {
       const pattern = new RegExp(
