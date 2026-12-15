@@ -154,13 +154,14 @@ export interface Listing {
   /** Retrieval provenance; never implies verified inventory or seller identity. */
   evidence?: {
     provider: string;
-    inputType: "search_result" | "provider_scrape" | "provided_text";
+    inputType: "search_result" | "provider_scrape" | "provided_text" | "index_lead";
     publishedTime?: string | null;
     inventoryVerified: false;
   };
 }
 
 export interface SourceTelemetry {
+  provider?: string;
   apiCalls: number;
   cacheHit: boolean;
   escalated: boolean;
@@ -179,6 +180,7 @@ export interface SourceResult {
 }
 
 export interface SearchTelemetry {
+  configuredProvider?: string;
   totalApiCalls: number;
   cacheHits: number;
   coalesced: boolean;

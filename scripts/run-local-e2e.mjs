@@ -11,6 +11,7 @@ const sandbox = await mkdtemp(join(tmpdir(), "ucuzubul-local-e2e-"));
 const apiToken = randomUUID();
 const mcpToken = randomUUID();
 delete process.env.FIRECRAWL_API_KEY;
+delete process.env.UCUZUBUL_SEARCH_MODE;
 process.env.UCUZUBUL_CATALOG_FILE = resolve("examples/catalog/sample-catalog.json");
 let api, mcp;
 const run = async (script, vars, args = []) => {

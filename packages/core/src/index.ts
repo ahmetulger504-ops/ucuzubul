@@ -29,3 +29,8 @@ export * from "./engine/normalize.js";
 export * from "./engine/search-engine.js";
 export * from "./intelligence/listing-translation.js";
 export * from "./commerce/index.js";
+export * from "./providers/keyless-search.js";
+export * from "./providers/self-hosted-search.js";
+export * from "./providers/open-prices.js";
+export * from "./providers/product-jsonld.js";
+export * from "./intelligence/listing-local-ai.js";

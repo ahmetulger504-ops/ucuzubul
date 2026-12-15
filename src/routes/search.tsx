@@ -1,3 +1,4 @@
+import { lookupOpenPrices } from "@/lib/open-prices.functions";
 import { translateListing } from "@/lib/listing-translation.functions";
 import { LanguagePicker, useUiLanguage } from "@/lib/i18n";
 import {
@@ -205,7 +206,7 @@ function SearchPage() {
     const map: Record<string, number> = {};
     for (const l of allListings) map[l.source] = (map[l.source] ?? 0) + 1;
     return map;
-  }, [allListings, country]);
+  }, [allListings]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -528,6 +529,9 @@ function SearchPage() {
             )}
           </div>
 
+          {/^(?:[0-9]{8}|[0-9]{12,14})$/.test(query) && (
+            <BarcodeObservations key={country + ":" + query} barcode={query} country={country} />
+          )}
           {!query && (
             <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
               {t("Aramaya başlamak için üstteki kutucuğa ürün adı yaz.")}
@@ -578,6 +582,7 @@ function SearchPage() {
 
           {data && (
             <>
+              <ProviderStatus response={data} />
               <SourceStatus response={data} />
               {data.telemetry?.provider === "authorized_local_catalog" && (
                 <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
@@ -645,6 +650,166 @@ function FilterCard({ title, children }: { title: string; children: React.ReactN
   );
 }
 
+function providerLabel(provider: string | undefined, pick: (tr: string, en: string) => string) {
+  switch (provider) {
+    case "firecrawl":
+      return "Firecrawl";
+    case "firecrawl_self_hosted":
+      return pick("Yerel Firecrawl", "Self-hosted Firecrawl");
+    case "searxng":
+      return "SearXNG";
+    case "keyless_fallback":
+      return pick("Anahtarsız yedek sağlayıcı", "Keyless fallback provider");
+    case "open_prices":
+      return "Open Prices";
+    case "none":
+      return pick("Yok", "None");
+    case "authorized_local_catalog":
+      return pick("Yetkili yerel katalog", "Authorized local catalog");
+    case "fixture":
+    case "demo":
+    case "test_fixture":
+      return pick("Test verisi", "Test fixture");
+    case "ebay_browse":
+      return "eBay Browse API";
+    case "google_shopping":
+      return "Google Shopping";
+    case "serpapi":
+      return "SerpAPI";
+    default:
+      return pick("Belirtilmedi", "Not reported");
+  }
+}
+
+function BarcodeObservations({ barcode, country }: { barcode: string; country: Region }) {
+  const { pick, locale, regionName } = useUiLanguage();
+  const lookup = useServerFn(lookupOpenPrices);
+  const [requested, setRequested] = useState(false);
+  const observation = useQuery({
+    queryKey: ["open-prices-barcode", barcode, country],
+    queryFn: () => lookup({ data: { barcode, country } }),
+    enabled: requested,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const format = (value: number, currency: string) => {
+    try {
+      return new Intl.NumberFormat(locale, { style: "currency", currency }).format(value);
+    } catch {
+      return new Intl.NumberFormat(locale).format(value) + " " + currency;
+    }
+  };
+  return (
+    <aside
+      aria-label={pick("Barkod fiyat gözlemleri", "Barcode price observations")}
+      className="rounded-xl border border-border bg-card p-4 text-sm"
+    >
+      <h2 className="font-semibold">
+        {pick("Barkod fiyat gözlemleri", "Barcode price observations")}
+      </h2>
+      <p className="mt-1 text-muted-foreground">
+        {pick(
+          "Topluluk tarafından kaydedilen fiyatlar. Güncel satış teklifi veya stok doğrulaması değildir.",
+          "Community-recorded prices. These are not current offers or stock verification.",
+        )}
+      </p>
+      {!requested && (
+        <button
+          type="button"
+          className="mt-2 rounded border px-3 py-1"
+          onClick={() => setRequested(true)}
+        >
+          {pick("Barkod fiyatlarına bak", "Look up barcode prices")}
+        </button>
+      )}
+      {requested && (
+        <div role="status" className="mt-2">
+          {observation.isFetching ? (
+            <p>{pick("Gözlemler aranıyor…", "Looking up observations…")}</p>
+          ) : !observation.data ? (
+            <p>
+              {pick("Open Prices şu anda yanıt vermiyor.", "Open Prices is currently unavailable.")}
+            </p>
+          ) : observation.data.observations.length === 0 ? (
+            <p>
+              {pick(
+                "Bu barkod için seçilen ülkede gözlem bulunamadı.",
+                "No observations were found for this barcode in the selected country.",
+              )}
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {observation.data.observations.map((item) => (
+                <li key={item.id}>
+                  <strong>{format(item.amount, item.currency)}</strong>
+                  {" · "}
+                  <time dateTime={item.date}>{item.date}</time>
+                  {" · "}
+                  {item.country
+                    ? regionName(item.country, item.country)
+                    : pick("Ülke belirtilmemiş", "Country not reported")}
+                  {item.pricePer === "UNIT"
+                    ? pick(" · Adet başına", " · Per unit")
+                    : item.pricePer === "KILOGRAM"
+                      ? pick(" · Kilogram başına", " · Per kilogram")
+                      : ""}
+                  {item.discounted ? pick(" · İndirimli", " · Discounted") : ""}
+                  {item.productName ? " · " + item.productName : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        {pick("Kaynak:", "Source:")}{" "}
+        <a
+          href={
+            observation.data?.source === "open-prices-dataset"
+              ? "https://huggingface.co/datasets/openfoodfacts/open-prices"
+              : "https://prices.openfoodfacts.org/"
+          }
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+        >
+          {observation.data?.attribution || "Open Prices · Open Food Facts"}
+        </a>
+      </p>
+    </aside>
+  );
+}
+
+function ProviderStatus({ response }: { response: SearchResponse }) {
+  const { pick } = useUiLanguage();
+  const telemetry = response.telemetry as
+    (NonNullable<SearchResponse["telemetry"]> & { configuredProvider?: string }) | undefined;
+  return (
+    <div className="rounded-xl border border-border bg-card p-3 text-xs text-muted-foreground">
+      <dl className="flex flex-wrap gap-x-4 gap-y-1">
+        <div>
+          <dt className="inline font-semibold">
+            {pick("Yapılandırılan sağlayıcı:", "Configured provider:")}{" "}
+          </dt>
+          <dd className="inline">{providerLabel(telemetry?.configuredProvider, pick)}</dd>
+        </div>
+        <div>
+          <dt className="inline font-semibold">
+            {pick("Yanıtta bildirilen sağlayıcı:", "Provider reported in this response:")}{" "}
+          </dt>
+          <dd className="inline">{providerLabel(telemetry?.provider, pick)}</dd>
+        </div>
+      </dl>
+      <p className="mt-1">
+        {pick(
+          "Sağlayıcı bilgisi fiyatın veya stokun doğrulandığı anlamına gelmez.",
+          "Provider information does not verify prices or stock.",
+        )}
+      </p>
+    </div>
+  );
+}
+
 function SourceStatus({ response }: { response: SearchResponse }) {
   const { t, pick } = useUiLanguage();
   return (
@@ -660,6 +825,10 @@ function SourceStatus({ response }: { response: SearchResponse }) {
           title={r.error ? pick("Kaynak yanıt vermedi", "Source did not respond") : undefined}
         >
           <span className="font-semibold text-foreground">{SOURCE_LABEL[r.source]}</span>
+          {(r.telemetry as { provider?: string } | undefined)?.provider && (
+            <span>{providerLabel((r.telemetry as { provider?: string }).provider, pick)}</span>
+          )}
+
           {r.error ? t("hata") : pick(`${r.listings.length} ilan`, `${r.listings.length} listings`)}
         </span>
       ))}
@@ -808,6 +977,30 @@ function ListingCard({
                   style: "currency",
                   currency: displayCurrency,
                 }).format(converted)}
+              </span>
+            )}
+            {listing.evidence?.provider && (
+              <span>{providerLabel(listing.evidence.provider, pick)}</span>
+            )}
+            {(listing.evidence?.inputType as string | undefined) === "index_lead" && (
+              <span>
+                {pick(
+                  "Arama dizini bağlantısı, stok veya fiyat doğrulanmadı",
+                  "Search index lead, stock or price not verified",
+                )}
+              </span>
+            )}
+            {listing.evidence?.inputType === "search_result" && (
+              <span>{pick("Arama sonucu", "Search result")}</span>
+            )}
+            {(listing.priceTL !== null || listing.originalPrice) && (
+              <span className="rounded-md border border-border px-2 py-0.5">
+                {listing.freshnessStatus === "stale"
+                  ? pick(
+                      "Geçmiş fiyat, güncelliği doğrulanmadı",
+                      "Historical price, not verified as current",
+                    )
+                  : pick("Gözlenen fiyat, doğrulanmadı", "Observed price, not verified")}
               </span>
             )}
             {listing.city && <span>{listing.city}</span>}

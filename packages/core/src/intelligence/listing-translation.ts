@@ -89,11 +89,12 @@ export async function translateListingLocally(
     const response = await fetcher(LOOPBACK + "/api/chat", {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(modelId === "gemma4:12b" ? 35_000 : 7_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
         stream: false,
+        ...(modelId === "gemma4:12b" ? { think: false } : {}),
         format: {
           type: "object",
           properties: { title: { type: "string" }, description: { type: "string" } },

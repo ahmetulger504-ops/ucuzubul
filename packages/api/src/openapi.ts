@@ -58,6 +58,78 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
     },
     paths: {
       ...commercePaths,
+      "/v1/products/observed-prices": {
+        post: {
+          operationId: "getObservedGroceryPrices",
+          summary: "Fetch dated community observations, not current offers or inventory",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["barcode"],
+                  properties: {
+                    barcode: { type: "string", pattern: "^(?:[0-9]{8}|[0-9]{12,14})$" },
+                    country: { type: "string", pattern: "^[A-Za-z]{2}$" },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Open Prices observations with attribution" },
+            "503": { description: "Provider unavailable" },
+          },
+        },
+      },
+      "/v1/products/json-ld": {
+        post: {
+          operationId: "parseProvidedProductJsonLd",
+          summary: "Extract explicit product fields from uploaded HTML text; no network requests",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["html"],
+                  properties: { html: { type: "string", maxLength: 240000 } },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Products and declared offers, not verified inventory" },
+          },
+        },
+      },
+      "/v1/listings/local-ai": {
+        post: {
+          operationId: "interpretListingLocally",
+          summary: "Optional loopback Gemma interpretation of supplied title and description",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["title", "description", "target"],
+                  properties: {
+                    title: { type: "string", maxLength: 300 },
+                    description: { type: "string", maxLength: 1200 },
+                    target: { type: "string", enum: ["tr", "en"] },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Unverified local AI interpretation" },
+            "503": { description: "Local model unavailable or disabled" },
+          },
+        },
+      },
       "/health": {
         get: {
           operationId: "getHealth",

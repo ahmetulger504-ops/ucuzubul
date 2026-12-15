@@ -1,6 +1,7 @@
 import { compareNewAndUsed, discoverMarketplaces, estimateLandedCost } from "@ucuzubul/core";
 import { ConditionCompareSchema, DiscoverySchema, LandedCostSchema } from "./commerce-schema.js";
 import { sourceRegion, extractForeignPrice, regionalPrice, type Region } from "@ucuzubul/core";
+import { OpenPricesProvider, parseProductJsonLd, analyzeListingLocally } from "@ucuzubul/core";
 import { timingSafeEqual } from "node:crypto";
 import {
   MarketplaceSearchEngine,
@@ -215,6 +216,7 @@ function tokensEqual(a: string, b: string): boolean {
 }
 
 export interface ApiHandlerOptions {
+  openPrices?: Pick<OpenPricesProvider, "lookup">;
   engine?: MarketplaceSearchEngine;
   tracker?: PriceTracker;
   provider?: SearchProvider;
@@ -235,6 +237,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
     options?.engine ??
     new MarketplaceSearchEngine(options?.provider ? { provider: options.provider } : undefined);
   const tracker = options?.tracker ?? new PriceTracker();
+  const openPrices = options?.openPrices ?? new OpenPricesProvider();
   const apiToken = options?.apiToken ?? process.env.UCUZUBUL_API_TOKEN;
   const corsOrigin = options?.corsOrigin ?? process.env.UCUZUBUL_CORS_ORIGIN ?? "";
   const rateLimiter = new TokenBucketRateLimiter({
@@ -345,6 +348,57 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         }
       }
 
+      if (path === "/v1/products/observed-prices" && req.method === "POST") {
+        const body = await parseBody(
+          req,
+          z.object({
+            barcode: z
+              .string()
+              .trim()
+              .regex(/^(?:\d{8}|\d{12,14})$/),
+            country: z
+              .string()
+              .regex(/^[A-Za-z]{2}$/)
+              .optional(),
+          }),
+        );
+        try {
+          return json(200, {
+            ...(await openPrices.lookup(body.barcode, body.country)),
+            inventoryVerified: false,
+          });
+        } catch (error) {
+          if (error instanceof RangeError)
+            throw new UcuzuBulError("INVALID_INPUT", "Invalid barcode or country.");
+          return json(503, {
+            status: "unavailable",
+            provider: "open-prices",
+            inventoryVerified: false,
+          });
+        }
+      }
+      if (path === "/v1/products/json-ld" && req.method === "POST") {
+        const { html } = await parseBody(req, z.object({ html: z.string().min(1).max(240_000) }));
+        return json(200, {
+          inputType: "provided_html",
+          inventoryVerified: false,
+          products: parseProductJsonLd(html),
+        });
+      }
+      if (path === "/v1/listings/local-ai" && req.method === "POST") {
+        const body = await parseBody(
+          req,
+          z.object({
+            title: z.string().trim().min(1).max(300),
+            description: z.string().max(1200),
+            target: z.enum(["tr", "en"]),
+          }),
+        );
+        const analysis = await analyzeListingLocally(body, body.target);
+        return analysis
+          ? json(200, { analysis, inventoryVerified: false })
+          : json(503, { status: "unavailable", model: "gemma4:12b" });
+      }
       if (path === "/v1/commerce/marketplaces" && req.method === "POST") {
         const body = await parseBody(req, DiscoverySchema);
         return json(200, { country: body.country, candidates: discoverMarketplaces(body.country) });

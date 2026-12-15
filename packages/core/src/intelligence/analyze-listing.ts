@@ -206,7 +206,11 @@ export async function analyzeListing(
   };
 
   let liveAvailability: AnalyzeListingResult["liveAvailability"];
-  if (input.verifyAvailability && canonicalUrl && provider?.name !== "authorized_local_catalog") {
+  if (
+    input.verifyAvailability &&
+    canonicalUrl &&
+    !["authorized_local_catalog", "keyless_fallback"].includes(provider?.name ?? "")
+  ) {
     liveAvailability = await verifyLiveAvailability(canonicalUrl, allowedDomains);
     if (liveAvailability.status === "sold_or_inactive") {
       listing.availabilityStatus = "sold_or_inactive";
