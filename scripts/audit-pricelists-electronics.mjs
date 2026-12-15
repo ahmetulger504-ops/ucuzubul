@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { writeFile } from "node:fs/promises";
 import { auditTargets, matchAuditTitle } from "./pricelists-model-match.mjs";
 
@@ -151,7 +152,7 @@ async function jsonBounded(res) {
   }
 }
 
-async function observe(query) {
+export async function observe(query, { matchQuery = query, country } = {}) {
   const requestedAt = new Date().toISOString();
   const signal = AbortSignal.timeout(limits.timeout);
   const base = {
@@ -172,7 +173,8 @@ async function observe(query) {
       body: JSON.stringify({
         query,
         limit: limits.offers,
-        locale: "en",
+        locale: country === "PL" ? "pl" : "en",
+        ...(country ? { shipTo: { country } } : {}),
         currency: "USD",
         rankings: ["cheapest"],
       }),
@@ -207,37 +209,39 @@ async function observe(query) {
   }
 }
 
-const observations = [];
-let stopped = false;
-for (const target of auditTargets) {
-  if (stopped) {
-    observations.push({
-      query: target,
-      requestedAt: null,
-      retrievedAt: null,
-      httpStatus: null,
-      rawCount: null,
-      count: 0,
-      results: [],
-      status: "not_run_access_limit",
-    });
-    continue;
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const observations = [];
+  let stopped = false;
+  for (const target of auditTargets) {
+    if (stopped) {
+      observations.push({
+        query: target,
+        requestedAt: null,
+        retrievedAt: null,
+        httpStatus: null,
+        rawCount: null,
+        count: 0,
+        results: [],
+        status: "not_run_access_limit",
+      });
+      continue;
+    }
+    const row = await observe(target);
+    observations.push(row);
+    if ([401, 403, 407, 429].includes(row.httpStatus)) stopped = true;
   }
-  const row = await observe(target);
-  observations.push(row);
-  if ([401, 403, 407, 429].includes(row.httpStatus)) stopped = true;
+  const report = {
+    source,
+    endpoint,
+    mode: "live_documented_anonymous_search",
+    generatedAt: new Date().toISOString(),
+    inventoryVerified: false,
+    freshnessVerified: false,
+    observations,
+  };
+  const rendered = JSON.stringify(report, null, 2) + "\n";
+  if (process.argv[2]) await writeFile(process.argv[2], rendered, "utf8");
+  else process.stdout.write(rendered);
+  if (observations.some((row) => !["matched", "empty", "no_exact_matches"].includes(row.status)))
+    process.exitCode = 1;
 }
-const report = {
-  source,
-  endpoint,
-  mode: "live_documented_anonymous_search",
-  generatedAt: new Date().toISOString(),
-  inventoryVerified: false,
-  freshnessVerified: false,
-  observations,
-};
-const rendered = JSON.stringify(report, null, 2) + "\n";
-if (process.argv[2]) await writeFile(process.argv[2], rendered, "utf8");
-else process.stdout.write(rendered);
-if (observations.some((row) => !["matched", "empty", "no_exact_matches"].includes(row.status)))
-  process.exitCode = 1;

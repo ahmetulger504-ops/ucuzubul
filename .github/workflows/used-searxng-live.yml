@@ -1,0 +1,48 @@
+name: SearXNG live used-product audit
+
+on:
+  push:
+    branches: ["feat/authorized-pricelists-live-audit"]
+    paths: [".github/workflows/used-searxng-live.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        country: [TR, PL]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - run: npm run build -w @ucuzubul/core
+      - name: Start isolated SearXNG
+        run: |
+          docker network create --internal used-audit
+          gateway=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' used-audit)
+          test -n "$gateway"
+          docker run -d --name used-audit-searx \
+            --network used-audit --add-host "audit-host:$gateway" \
+            --mount type=bind,src="$GITHUB_WORKSPACE/scripts/fixtures/searxng/live-used-settings.yml",dst=/etc/searxng/settings.yml,readonly \
+            ghcr.io/searxng/searxng@sha256:3ef88db494711025b27edfc1139f172ac0963b9672d4bd207420d929594146a8
+      - name: Run actual SearXNG queries through the anonymous API
+        env:
+          AUDIT_COUNTRY: ${{ matrix.country }}
+        run: |
+          export AUDIT_ENGINE_IP=$(docker inspect -f '{{(index .NetworkSettings.Networks "used-audit").IPAddress}}' used-audit-searx)
+          export AUDIT_BRIDGE_IP=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' used-audit)
+          node scripts/run-live-used-searxng.mjs
+      - name: Show SearXNG status
+        if: always()
+        run: docker logs --tail 22 used-audit-searx
