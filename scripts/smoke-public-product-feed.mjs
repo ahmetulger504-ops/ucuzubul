@@ -22,7 +22,7 @@ assert.ok(observed, "No dated government fuel observation; external test remains
 assert.ok(Number.isFinite(observed.amount) && observed.amount > 0);
 assert.ok(Date.now() - Date.parse(observed.updatedAt) <= 7 * 24 * 60 * 60_000);
 const item = {
-  url: "https://www.prix-carburants.gouv.fr/rubrique/opendata/",
+  url: "https://www.prix-carburants.gouv.fr/rubrique/opendata",
   title: "French government published diesel price",
   content:
     "Paris 75015; " + observed.amount + " EUR/litre, source observation " + observed.updatedAt,
