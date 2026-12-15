@@ -4,23 +4,33 @@ import { createServer } from "node:http";
 
 const allowed = new Set(["pricelists.org", "www.pricelists.org"]);
 function normalizeQuery(value) {
-  return value
+  const result = value
     .trim()
-    .replace(/^site:(www\.)?pricelists\.org\s+/i, "")
+    .replace(/(?:^|\s)site:(?:www\.)?pricelists\.org(?=\s|$)/gi, " ")
+    .trim()
     .replace(/^"(.+)"$/, "$1")
     .replace(/\s+/g, " ")
     .toLowerCase();
+  return /^ps ?5$/.test(result) ? "playstation 5" : result;
 }
 function readSnapshot() {
   const raw = readFileSync("/observed.json", "utf8");
   assert.ok(Buffer.byteLength(raw) <= 65536);
   const doc = JSON.parse(raw);
   assert.equal(doc.source, "pricelists.org");
-  assert.equal(doc.observations?.length, 5);
+  assert.ok([3, 5].includes(doc.observations?.length));
   const queries = new Map();
   for (const row of doc.observations) {
     const query = normalizeQuery(row.query);
-    assert.ok(query.length >= 2 && !queries.has(query));
+    assert.ok(
+      [
+        "vivo x200 pro",
+        "iphone 13 pro",
+        "playstation 5",
+        "radeon rx 7700 xt",
+        "samsung galaxy s24 ultra",
+      ].includes(query) && !queries.has(query),
+    );
     assert.ok(Array.isArray(row.results) && row.results.length <= 15);
     const results = row.results.map((item) => {
       const url = new URL(item.url);
@@ -32,6 +42,8 @@ function readSnapshot() {
     });
     queries.set(query, results);
   }
+  for (const query of ["vivo x200 pro", "iphone 13 pro", "playstation 5"])
+    assert.ok(queries.has(query));
   return { observations: doc.observations, queries };
 }
 
@@ -56,7 +68,7 @@ if (process.argv.includes("--serve")) {
   const { SearXngSearchProvider, SelfHostedFirecrawlSearchProvider } =
     await import("/ucuzubul-adapter/providers/self-hosted-search.js");
   const { setTimeout: delay } = await import("node:timers/promises");
-  const endpoints = ["http://searxng:8080/config", "http://127.0.0.1:3002/e2e-test"];
+  const endpoints = ["http://searxng:8080/config", "http://firecrawl:3002/e2e-test"];
   const ready = async (url, index) => {
     for (let i = 0; i < 55; i++) {
       try {
@@ -74,8 +86,21 @@ if (process.argv.includes("--serve")) {
     }
     throw new Error("Audit dependency did not become reachable: " + url);
   };
-  const settled = await Promise.allSettled(endpoints.map(ready));
-  if (settled[0].status === "fulfilled") {
+  const indexes = process.argv.includes("--searxng")
+    ? [0]
+    : process.argv.includes("--firecrawl")
+      ? [1]
+      : [];
+  assert.equal(indexes.length, 1, "Select an independent engine audit");
+  const settled = [];
+  for (const i of indexes) {
+    try {
+      settled[i] = { status: "fulfilled", value: await ready(endpoints[i], i) };
+    } catch (reason) {
+      settled[i] = { status: "rejected", reason };
+    }
+  }
+  if (settled[0]?.status === "fulfilled") {
     const config = settled[0].value;
     assert.deepEqual(
       config.engines.map((engine) => engine.name),
@@ -89,7 +114,7 @@ if (process.argv.includes("--serve")) {
       timeoutMs: 8000,
     }),
     new SelfHostedFirecrawlSearchProvider({
-      endpoint: "http://127.0.0.1:3002",
+      endpoint: "http://firecrawl:3002",
       allowedDomains: [...allowed],
       timeoutMs: 15000,
     }),
@@ -124,10 +149,14 @@ if (process.argv.includes("--serve")) {
         }),
       ),
     };
-    for (let i = 0; i < providers.length; i++) {
+    for (const i of indexes) {
       const provider = providers[i];
       try {
-        if (settled[i].status !== "fulfilled") throw settled[i].reason;
+        if (settled[i].status !== "fulfilled") {
+          const error = new Error("Engine readiness timed out");
+          error.code = "ENGINE_NOT_READY";
+          throw error;
+        }
         const docs = await provider.search({
           query: "site:pricelists.org " + row.query,
           limit: 15,

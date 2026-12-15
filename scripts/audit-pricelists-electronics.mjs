@@ -1,30 +1,9 @@
 import { writeFile } from "node:fs/promises";
+import { auditTargets, matchAuditTitle } from "./pricelists-model-match.mjs";
 
 const source = "pricelists.org";
 const endpoint = "https://www.pricelists.org/api/agent/v1/search";
 const limits = { offers: 3, bytes: 128 * 1024, timeout: 8000 };
-const accessory =
-  /\b(?:case|cover|screen protector|protector|shell|housing|bracket|stand|holder|mount|replacement|dummy|box only|empty box|parts only|shaving|goleni[ae]|etui|hülle|coque|custodia|funda)\b/i;
-const targets = [
-  ["Vivo X200 Ultra", /\bvivo\s+x200\s+ultra\b/i, /\bx200\s+ultra\s+(?:pro|max|mini)\b/i],
-  ["iPhone 13 Pro", /\biphone\s+13\s+pro\b/i, /\biphone\s+13\s+pro\s+max\b/i],
-  [
-    "Radeon RX 7700 XT",
-    /\bradeon\s+rx\s*7700\s*xt\b/i,
-    /\b(?:desktop pc|gaming pc|pc build|whole pc|cooler only)\b/i,
-  ],
-  [
-    "Samsung Galaxy S24 Ultra",
-    /\b(?:samsung\s+)?galaxy\s+s24\s+ultra\b/i,
-    /\bs24\s+ultra\s+(?:mini|plus|pro)\b/i,
-  ],
-  [
-    "PlayStation 5",
-    /\b(?:playstation\s*5|ps\s*5)\b/i,
-    /\b(?:slim|pro|controller|dual\s*sense|console skin|console game|game disc|jeu|gra)\b/i,
-  ],
-];
-
 function text(value, max) {
   return typeof value === "string"
     ? value
@@ -68,10 +47,10 @@ function sourceTimestamp(value) {
   return Number.isFinite(ms) && ms <= Date.now() ? new Date(ms).toISOString() : null;
 }
 
-function formatOffer(offer, [_, exact, excluded]) {
+function formatOffer(offer, query) {
   const title = text(offer?.product?.title, 240);
-  const model = title.normalize("NFKC").replace(/[-_]+/g, " ");
-  if (!exact.test(model) || excluded.test(model) || accessory.test(model)) return null;
+  const variant = matchAuditTitle(query, offer?.product?.title);
+  if (!variant || !title) return null;
   const direct = safeOfferPage(offer.links?.offerUrl) ?? safeOfferPage(offer.product?.url);
   const id =
     typeof offer.product?.id === "string" && /^prod_[A-Za-z0-9-]{1,64}$/.test(offer.product.id)
@@ -117,6 +96,7 @@ function formatOffer(offer, [_, exact, excluded]) {
     : null;
   const availabilityCheckedAt = sourceTimestamp(offer.availability?.checkedAt);
   const content = [
+    "Title-matched model variant: " + variant,
     condition === null ? "Condition unreported" : "Condition: " + condition,
     price === null ? "Price unreported" : `Source-reported price: ${price} ${currency}`,
     merchant === null ? "Merchant unreported" : "Merchant: " + merchant,
@@ -133,6 +113,7 @@ function formatOffer(offer, [_, exact, excluded]) {
     title,
     content,
     merchant,
+    variant,
     condition,
     price,
     currency,
@@ -170,8 +151,7 @@ async function jsonBounded(res) {
   }
 }
 
-async function observe(target) {
-  const [query] = target;
+async function observe(query) {
   const requestedAt = new Date().toISOString();
   const signal = AbortSignal.timeout(limits.timeout);
   const base = {
@@ -207,7 +187,7 @@ async function observe(target) {
     const offers = data?.rankings?.cheapest?.offers;
     if (!Array.isArray(offers) || offers.length > limits.offers)
       return { ...base, status: "unexpected_schema" };
-    const results = offers.map((offer) => formatOffer(offer, target)).filter(Boolean);
+    const results = offers.map((offer) => formatOffer(offer, query)).filter(Boolean);
     return {
       ...base,
       rawCount: offers.length,
@@ -229,10 +209,10 @@ async function observe(target) {
 
 const observations = [];
 let stopped = false;
-for (const target of targets) {
+for (const target of auditTargets) {
   if (stopped) {
     observations.push({
-      query: target[0],
+      query: target,
       requestedAt: null,
       retrievedAt: null,
       httpStatus: null,

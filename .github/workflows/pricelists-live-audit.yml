@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - name: Read the five authorized queries once from the public Pricelists API
+      - name: Read the prioritized authorized queries once from the public Pricelists API
         id: source
         continue-on-error: true
         run: node scripts/audit-pricelists-electronics.mjs > "$RUNNER_TEMP/pricelists-observed.json"

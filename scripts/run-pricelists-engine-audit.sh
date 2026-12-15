@@ -61,7 +61,7 @@ JS
 # Render upstream using a clean environment. Only generated credentials for the
 # private fixture database are passed, never the caller's search/API variables.
 pgpassword="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
-env -i PATH="$PATH" HOME="$HOME"   POSTGRES_USER=postgres POSTGRES_PASSWORD="$pgpassword" POSTGRES_DB=postgres   USE_DB_AUTHENTICATION=false NUM_WORKERS_PER_QUEUE=1 CRAWL_CONCURRENT_REQUESTS=1   BROWSER_POOL_SIZE=1 MAX_CONCURRENT_JOBS=1   SEARXNG_ENDPOINT=http://searxng:8080 SEARXNG_CATEGORIES=general   docker compose --project-directory "$upstream" --file "$upstream/docker-compose.yaml"     --project-name "$project" config --format json > "$scratch/upstream.json"
+env -i PATH="$PATH" HOME="$HOME"   POSTGRES_USER=postgres POSTGRES_PASSWORD="$pgpassword" POSTGRES_DB=postgres   USE_DB_AUTHENTICATION=false NUM_WORKERS_PER_QUEUE=1 CRAWL_CONCURRENT_REQUESTS=1   BROWSER_POOL_SIZE=1 MAX_CONCURRENT_JOBS=1   SEARXNG_ENDPOINT=http://fixture:8080 SEARXNG_CATEGORIES=general   docker compose --project-directory "$upstream" --file "$upstream/docker-compose.yaml"     --project-name "$project" config --format json > "$scratch/upstream.json"
 
 python3 - "$scratch/upstream.json" "$config" "$api_image" "$repo/scripts/pricelists-audit-gateway.mjs" "$scratch/adapter" "${1:?Require live observation file}" "$repo/scripts/fixtures/searxng/settings.yml" <<'PY'
 import json, sys
@@ -87,7 +87,8 @@ api = services["api"]
 api.pop("build")
 api["image"] = api_image
 api["volumes"] = [{"type": "bind", "source": adapter, "target": "/ucuzubul-adapter", "read_only": True}]
-api["depends_on"]["searxng"] = {"condition": "service_started"}
+api["depends_on"]["fixture"] = {"condition": "service_started"}
+api["networks"]["backend"] = {"aliases": ["firecrawl"]}
 api["depends_on"]["nuq-postgres"] = {"condition": "service_healthy"}
 services["nuq-postgres"]["healthcheck"] = {
     "test": ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"],
@@ -110,7 +111,7 @@ source = Path(feed).resolve(strict=True)
 assert source.is_file() and source.stat().st_size <= 65536
 observed = json.loads(source.read_text(encoding="utf-8"))
 assert observed["source"] == "pricelists.org"
-assert len(observed["observations"]) == 5
+assert len(observed["observations"]) in (3, 5)
 local_copy = Path(output).with_name("observed.json")
 local_copy.write_text(json.dumps(observed), encoding="utf-8")
 local_copy.chmod(0o444)
@@ -122,7 +123,17 @@ services["searxng"] = {
     "security_opt": ["no-new-privileges:true"],
     "volumes": [{"type": "bind", "source": searx_settings, "target": "/settings-fixture.yml", "read_only": True}],
 }
-for name in ("api", "fixture"):
+services["audit-probe"] = {
+    "image": api_image,
+    "entrypoint": ["node", "-e", "setInterval(() => {}, 1000)"],
+    "command": [],
+    "read_only": True,
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "networks": {"backend": None},
+    "volumes": [{"type": "bind", "source": adapter, "target": "/ucuzubul-adapter", "read_only": True}],
+}
+for name in ("audit-probe", "fixture"):
     services[name]["volumes"].append({
         "type": "bind", "source": str(local_copy), "target": "/observed.json", "read_only": True,
     })
@@ -133,7 +144,28 @@ PY
 # Compose is schema-checked before any image download. Build only the two
 # upstream support images that have no matching official version tag.
 "${compose[@]}" config --quiet
-"${compose[@]}" pull api redis rabbitmq searxng
-"${compose[@]}" build nuq-postgres playwright-service
-"${compose[@]}" up -d --no-build --pull never
-"${compose[@]}" exec -T api node --input-type=module - < "$repo/scripts/pricelists-audit-gateway.mjs"
+searx_status=0
+firecrawl_status=0
+echo "::group::Independent SearXNG audit"
+if "${compose[@]}" pull fixture searxng audit-probe &&
+  "${compose[@]}" up -d --no-build --pull never fixture searxng audit-probe &&
+  timeout 210s "${compose[@]}" exec -T audit-probe node --input-type=module - --searxng < "$repo/scripts/pricelists-audit-gateway.mjs"; then
+  echo "SearXNG audit passed"
+else
+  searx_status=1
+  echo "SearXNG audit not verified; proceeding independently with Firecrawl"
+fi
+echo "::endgroup::"
+echo "::group::Independent self-hosted Firecrawl audit"
+if "${compose[@]}" pull api fixture redis rabbitmq audit-probe &&
+  "${compose[@]}" build nuq-postgres playwright-service &&
+  "${compose[@]}" up -d --no-build --pull never api audit-probe &&
+  timeout 240s "${compose[@]}" exec -T audit-probe node --input-type=module - --firecrawl < "$repo/scripts/pricelists-audit-gateway.mjs"; then
+  echo "Firecrawl audit passed"
+else
+  firecrawl_status=1
+  echo "Firecrawl audit not verified"
+fi
+echo "::endgroup::"
+printf 'SearXNG status=%s; Firecrawl status=%s\n' "$searx_status" "$firecrawl_status"
+(( searx_status == 0 && firecrawl_status == 0 ))
