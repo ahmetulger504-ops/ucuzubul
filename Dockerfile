@@ -2,13 +2,13 @@ FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-COPY package.json bun.lock tsconfig.json vite.config.ts ./
+COPY package.json package-lock.json tsconfig.json vite.config.ts ./
 COPY packages/core/package.json packages/core/tsconfig.json ./packages/core/
 COPY packages/mcp/package.json packages/mcp/tsconfig.json ./packages/mcp/
 COPY packages/api/package.json packages/api/tsconfig.json ./packages/api/
 COPY packages/sdk-ts/package.json packages/sdk-ts/tsconfig.json ./packages/sdk-ts/
 
-RUN npm install --legacy-peer-deps --no-audit --no-fund
+RUN npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 
 COPY . .
 

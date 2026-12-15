@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchHistory } from "@/lib/use-search-history";
 
 type Props = {
@@ -98,8 +92,12 @@ export function SearchAutocomplete({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { history, push: pushHistory, remove: removeHistory, clear: clearHistory } =
-    useSearchHistory();
+  const {
+    history,
+    push: pushHistory,
+    remove: removeHistory,
+    clear: clearHistory,
+  } = useSearchHistory();
 
   // debounce + fetch
   useEffect(() => {
@@ -145,10 +143,7 @@ export function SearchAutocomplete({
   const trimmed = value.trim();
   const showingHistory = trimmed.length < 2 && history.length > 0;
   const items = showingHistory ? history : suggestions;
-  const visible = useMemo(
-    () => open && items.length > 0,
-    [open, items],
-  );
+  const visible = useMemo(() => open && items.length > 0, [open, items]);
 
   const choose = (s: string) => {
     onChange(s);
@@ -233,9 +228,7 @@ export function SearchAutocomplete({
                   }}
                   className="flex-1 truncate py-2 text-left"
                 >
-                  {showingHistory && (
-                    <span className="mr-2 text-muted-foreground">↻</span>
-                  )}
+                  {showingHistory && <span className="mr-2 text-muted-foreground">↻</span>}
                   {s}
                 </button>
                 {showingHistory && (

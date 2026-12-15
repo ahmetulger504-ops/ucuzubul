@@ -1,4 +1,5 @@
 import type Firecrawl from "@mendable/firecrawl-js";
+import type { SearchRequest } from "@mendable/firecrawl-js";
 import { toSafeError } from "../security/secrets.js";
 import { assertSafeExternalUrl } from "../security/url-guard.js";
 import { UcuzuBulError } from "../types.js";
@@ -51,6 +52,25 @@ function mapFirecrawlItem(item: FirecrawlWebItem, fallbackUrl = ""): RawSearchDo
   };
 }
 
+const FIRECRAWL_API = "https://api.firecrawl.dev";
+const calls: Record<"search" | "scrape", number[]> = { search: [], scrape: [] };
+
+function reserveRequest(operation: "search" | "scrape"): void {
+  const window = calls[operation];
+  const now = Date.now();
+  while (window.length && window[0] <= now - 60_000) window.shift();
+  if (window.length >= 10) {
+    throw new UcuzuBulError(
+      "RATE_LIMITED",
+      "Firecrawl local request limit reached. Try again in a minute.",
+      {
+        retryable: false,
+      },
+    );
+  }
+  window.push(now);
+}
+
 export interface FirecrawlProviderOptions {
   apiKey?: string;
   timeoutMs?: number;
@@ -82,7 +102,13 @@ export class FirecrawlSearchProvider implements SearchProvider {
     }
     if (!this.client) {
       const { default: FirecrawlClient } = await import("@mendable/firecrawl-js");
-      this.client ??= new FirecrawlClient({ apiKey: apiKey.trim() });
+      this.client ??= new FirecrawlClient({
+        apiKey: apiKey.trim(),
+        apiUrl: FIRECRAWL_API,
+        timeoutMs: this.timeoutMs,
+        // The SDK uses this value as total attempts; zero sends nothing.
+        maxRetries: 1,
+      });
     }
     return this.client;
   }
@@ -90,17 +116,25 @@ export class FirecrawlSearchProvider implements SearchProvider {
   async search(params: ProviderSearchParams): Promise<RawSearchDocument[]> {
     const client = await this.getClient();
     try {
-      const response = await client.search(params.query, {
+      params.signal?.throwIfAborted();
+      const queryOptions: Omit<SearchRequest, "query"> = {
         limit: params.limit,
-        sources: ["web"],
+        sources: [{ type: "web" }],
+        ...(params.country ? { country: params.country } : {}),
         timeout: this.timeoutMs,
-      } as never);
+        enrichment: false,
+        domainTools: false,
+        highlights: false,
+      };
+      reserveRequest("search");
+      const response = await client.search(params.query, queryOptions);
+      params.signal?.throwIfAborted();
       return extractWebItems(response)
         .map((item) => mapFirecrawlItem(item))
         .filter((doc): doc is RawSearchDocument => doc !== null);
     } catch (error) {
       const safe = toSafeError(error);
-      throw new UcuzuBulError(safe.code, safe.message, { retryable: safe.retryable, cause: error });
+      throw new UcuzuBulError(safe.code, safe.message, { retryable: safe.retryable });
     }
   }
 
@@ -108,16 +142,19 @@ export class FirecrawlSearchProvider implements SearchProvider {
     const safeUrl = assertSafeExternalUrl(params.url);
     const client = await this.getClient();
     try {
+      params.signal?.throwIfAborted();
+      reserveRequest("scrape");
       const response = (await client.scrape(safeUrl.toString(), {
         formats: ["markdown"],
         timeout: this.timeoutMs,
-      } as never)) as FirecrawlWebItem & { data?: FirecrawlWebItem };
+      })) as FirecrawlWebItem & { data?: FirecrawlWebItem };
+      params.signal?.throwIfAborted();
 
       const payload = response?.data ?? response;
       return mapFirecrawlItem(payload ?? {}, safeUrl.toString());
     } catch (error) {
       const safe = toSafeError(error);
-      throw new UcuzuBulError(safe.code, safe.message, { retryable: safe.retryable, cause: error });
+      throw new UcuzuBulError(safe.code, safe.message, { retryable: safe.retryable });
     }
   }
 }

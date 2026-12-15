@@ -4,11 +4,15 @@ const TRACKING_PARAM_PREFIXES = ["utm_", "fbclid", "gclid", "mc_", "yclid", "_ga
 const TRACKING_EXACT_PARAMS = new Set(["ref", "referrer", "source", "spm", "share"]);
 
 /**
- * Checks whether a hostname resolves to localhost, loopback, link-local, metadata, or private IP space.
+ * Checks literal hostnames and IP addresses for local or reserved destinations.
+ * Does not resolve DNS; callers still need network-level egress controls.
  */
 export function isPrivateOrReservedHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host) return true;
+  const host = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
+  if (!host || (!host.includes(".") && !host.includes(":"))) return true;
   if (
     host === "localhost" ||
     host.endsWith(".localhost") ||
@@ -20,15 +24,6 @@ export function isPrivateOrReservedHost(hostname: string): boolean {
   }
 
   // IPv6 loopback / unique local / link-local / IPv4-mapped
-  if (
-    host === "::1" ||
-    host === "::" ||
-    host.startsWith("fe80:") ||
-    host.startsWith("fc") ||
-    host.startsWith("fd")
-  ) {
-    return true;
-  }
   if (host.includes(":")) return true; // Reject all IPv6 literals conservatively.
 
   // IPv4 literal check
@@ -42,6 +37,10 @@ export function isPrivateOrReservedHost(hostname: string): boolean {
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
     if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a === 192 && b === 0 && (octets[2] === 0 || octets[2] === 2)) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+    if (a === 198 && b === 51 && octets[2] === 100) return true; // documentation
+    if (a === 203 && b === 0 && octets[2] === 113) return true; // documentation
     if (a >= 224) return true; // multicast/reserved
   }
 
@@ -83,7 +82,7 @@ export function sanitizeExternalUrl(
   }
 
   const hostLower = parsed.hostname.toLowerCase();
-  if (allowedDomains && allowedDomains.length > 0) {
+  if (allowedDomains) {
     const matchesDomain = allowedDomains.some(
       (d) => hostLower === d || hostLower.endsWith(`.${d}`),
     );

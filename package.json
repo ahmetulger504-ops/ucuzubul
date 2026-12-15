@@ -24,7 +24,7 @@
     "mcp:http": "node --env-file-if-exists=.env --import tsx packages/mcp/src/cli.ts --http",
     "api:start": "node --env-file-if-exists=.env --import tsx packages/api/src/cli.ts",
     "benchmark": "tsx benchmarks/run-benchmarks.ts",
-    "test:offline": "node scripts/compile-core-offline.cjs && node --test tests/reliability.offline.test.mjs"
+    "test:offline": "node scripts/compile-core-offline.cjs && node --test tests/reliability.offline.test.mjs tests/sdk.offline.test.mjs tests/expanded.offline.test.mjs tests/security.expanded.offline.test.mjs tests/sdk.expanded.offline.test.mjs tests/regions.offline.test.mjs tests/regional-verification.offline.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

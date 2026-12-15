@@ -36,7 +36,6 @@ dist-ssr
 .env.*
 !.env.example
 .ucuzubul/
-package-lock.json
 
 # Python SDK
 __pycache__/

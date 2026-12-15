@@ -73,6 +73,7 @@ npm run mcp:http
 ### 5. Use the TypeScript or Python SDK
 
 **TypeScript (`@ucuzubul/sdk`)**:
+
 ```ts
 import { UcuzuBulClient } from "@ucuzubul/sdk";
 
@@ -85,9 +86,11 @@ const comparison = await client.comparePrices({ query: "PlayStation 5 Slim" });
 ```
 
 **Python (`packages/sdk-py`)**:
+
 ```bash
 pip install -e packages/sdk-py
 ```
+
 ```python
 from ucuzubul import UcuzuBulClient
 
@@ -135,3 +138,35 @@ Licensed under the [MIT License](LICENSE). Runtime dependencies use permissive o
 - A hard per-search **provider invocation** budget (`maxApiCalls`, 0–32) is enforced across sources, including explicit retries (excluding optional `HEAD` availability probes).
 - Search and comparison return `status` (`ok`, `partial`, `unavailable`). Always inspect `status` and `sourceErrors`; an unavailable provider is not evidence of zero marketplace inventory.
 - Listings carry provenance (`evidence`) and `trust` metadata. Seller text, asking prices, freshness signals, and risk scores are heuristics over untrusted external content and are not guarantees.
+
+### Offline Docker demo and runtime checks
+
+For an explicit, local-only demonstration with synthetic data (not real listings),
+see [Docker runtime verification](docs/DOCKER-RUNTIME.md). The demo requires no
+Firecrawl credits. Never expose the demo as a live marketplace service.
+
+## Candidate follow-up
+
+See [RC2 candidate audit](docs/RC2-AUDIT.md) for changes, verification evidence and outstanding release gates.
+
+## Windows geliştirme / Windows development
+
+Bu kontrol kopyası bir kararlı sürüm değildir. Node.js 22+ ve Python 3.12 önerilir.
+This checkpoint is not a stable release. Use Node.js 22+ and Python 3.12.
+
+```powershell
+npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+npm run build:packages
+npm run typecheck
+npm test
+npm run test:offline
+python -m unittest discover -s packages/sdk-py/tests -v
+npm run lint
+npm run build
+npm run benchmark
+```
+
+Start the web app locally with `npm run dev`. Use an authorized local catalog for
+offline verification. Turkish setup, live-source restrictions, GitHub Secrets and
+credit controls are explained in [Pazaryeri erişimi / Marketplace access](docs/MARKETPLACE-ACCESS.md).
+Local catalog and reference currency estimates are labeled independently of live inventory.

@@ -17,6 +17,11 @@ def _normalize_listing(item: ListingInput | dict[str, Any]) -> dict[str, Any]:
     return item.to_dict() if isinstance(item, ListingInput) else item
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class UcuzuBulClient:
     """Synchronous typed client for the UcuzuBul REST API."""
 
@@ -30,7 +35,8 @@ class UcuzuBulClient:
         self.base_url = base_url.rstrip("/")
         self.api_token = api_token
         self.timeout = timeout
-        self.max_retries = max(0, max_retries)
+        self.max_retries = min(5, max(0, max_retries))
+        self._opener = urllib.request.build_opener(_NoRedirect())
 
     def __enter__(self) -> "UcuzuBulClient":
         return self
@@ -53,19 +59,28 @@ class UcuzuBulClient:
         if self.api_token:
             headers["Authorization"] = f"Bearer {self.api_token}"
 
+        retries = 0 if path.startswith("/v1/tracker") and method != "GET" else self.max_retries
         last_exc: Exception | None = None
-        for attempt in range(self.max_retries + 1):
+        for attempt in range(retries + 1):
             req = urllib.request.Request(url, data=data, headers=headers, method=method)
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with self._opener.open(req, timeout=self.timeout) as resp:
                     raw = resp.read().decode("utf-8")
-                    return json.loads(raw) if raw else {}
+                    try:
+                        parsed = json.loads(raw) if raw else {}
+                        if not isinstance(parsed, dict):
+                            raise ValueError("Expected JSON object")
+                        return parsed
+                    except ValueError as err:
+                        raise UcuzuBulApiError("Invalid JSON response from API", status=resp.status, code="INVALID_RESPONSE") from err
             except urllib.error.HTTPError as err:
                 raw_err = err.read().decode("utf-8", errors="replace")
                 try:
                     err_json = json.loads(raw_err)
+                    if not isinstance(err_json, dict):
+                        err_json = {}
                 except ValueError:
-                    err_json = {"message": raw_err or f"HTTP {err.code}"}
+                    err_json = {}
                 retryable = err.code in (429, 502, 503, 504)
                 api_err = UcuzuBulApiError(
                     str(err_json.get("message") or f"HTTP {err.code}"),
@@ -73,7 +88,7 @@ class UcuzuBulClient:
                     code=str(err_json.get("code") or "API_ERROR"),
                     retryable=retryable,
                 )
-                if retryable and attempt < self.max_retries:
+                if retryable and attempt < retries:
                     last_exc = api_err
                     time.sleep(0.2 * (2**attempt))
                     continue
@@ -83,7 +98,7 @@ class UcuzuBulClient:
                     last_exc = UcuzuBulTimeoutError(str(err))
                 else:
                     last_exc = UcuzuBulApiError(str(err), status=0, code="NETWORK_ERROR", retryable=True)
-                if attempt < self.max_retries:
+                if attempt < retries:
                     time.sleep(0.2 * (2**attempt))
                     continue
                 raise last_exc from err
@@ -104,6 +119,7 @@ class UcuzuBulClient:
         self,
         query: str,
         *,
+        country: str | None = None,
         sources: list[MarketplaceSource] | None = None,
         mode: str = "safe",
         min_price_tl: float | None = None,
@@ -124,6 +140,8 @@ class UcuzuBulClient:
         }
         if max_api_calls is not None:
             body["maxApiCalls"] = max_api_calls
+        if country is not None:
+            body["country"] = country
         if sources is not None:
             body["sources"] = sources
         if min_price_tl is not None:

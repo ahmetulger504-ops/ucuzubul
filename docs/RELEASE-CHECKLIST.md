@@ -1,6 +1,6 @@
 # Release Candidate (`v0.3.0-rc.1`) — Verification Checklist
 
-## Verified in the local environment
+## Historical RC1 verification (not verification of the new candidate)
 
 - Original GitHub repository cloned cleanly (`origin = https://github.com/ahmetulger504-ops/ucuzubul.git`), `main` branch preserved untouched at original HEAD (`74c19d6`), all v0.2 and v0.3 work isolated on `feat/ai-shopping-intelligence`.
 - Workspace package builds (`tsc -p packages/*/tsconfig.json` for `core`, `mcp`, `api`, `sdk-ts`) and full TypeScript check (`tsc --noEmit` across workspaces and `src/`).
@@ -37,3 +37,14 @@ Note: In this Windows sandbox, Docker daemon (`docker build`) is not installed a
 2. Test at least two real product families on each authorized marketplace and manually compare URLs, variant, condition, currency, and asking price against the source.
 3. Verify Firecrawl billing/credit usage against `telemetry.totalApiCalls` and confirm marketplace terms, privacy, and access restrictions are respected.
 4. Before public exposure, deploy behind TLS termination with strong `UCUZUBUL_API_TOKEN` / `UCUZUBUL_MCP_TOKEN` secrets, strict `UCUZUBUL_CORS_ORIGIN` / `UCUZUBUL_MCP_ORIGIN`, DNS/egress controls, and a transactional multi-process tracker store.
+
+## RC follow-up — Docker runtime gate
+
+The follow-up patch adds the Compose demo override and container smoke tests to
+CI. See [Docker runtime verification](DOCKER-RUNTIME.md) for reproduction.
+Do not mark this gate complete until the updated GitHub Actions job passes.
+The synthetic catalog does not satisfy the live marketplace acceptance criteria.
+
+## Candidate follow-up audit
+
+See [candidate audit](RC2-AUDIT.md) for the latest offline evidence and remaining gates.

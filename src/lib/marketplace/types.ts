@@ -15,4 +15,13 @@ export const SOURCE_LABEL: Record<MarketplaceSource, string> = {
   dolap: "Dolap",
   letgo: "Letgo",
   gardrops: "Gardrops",
+  kleinanzeigen: "Kleinanzeigen",
+  leboncoin: "Leboncoin",
+  wallapop: "Wallapop",
+  subito: "Subito",
+  marktplaats: "Marktplaats",
+  ebay_uk: "eBay UK",
+  gumtree: "Gumtree",
+  ebay_us: "eBay US",
+  mercari_us: "Mercari US",
 };

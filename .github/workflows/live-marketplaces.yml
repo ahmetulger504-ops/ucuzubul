@@ -1,0 +1,41 @@
+name: Live marketplace search smoke (uses credits)
+on:
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Comma-separated sources whose automated access you have verified (1–4)"
+        required: true
+        type: string
+      confirm_credits:
+        description: "Confirm today's source permissions and approve up to 8 Firecrawl search credits"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  live-search:
+    if: inputs.confirm_credits == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Build core
+        run: npm run build --workspace @ucuzubul/core
+      - name: Search operator-approved marketplaces (one call per source)
+        env:
+          UCUZUBUL_LIVE_SOURCES: ${{ inputs.sources }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+        run: node scripts/live-marketplace-smoke.mjs
+      - name: Preserve sanitized report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-marketplace-report
+          path: live-marketplace-report.json
+          if-no-files-found: ignore

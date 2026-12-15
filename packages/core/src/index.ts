@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./regions.js";
 export * from "./text/turkish.js";
 export * from "./security/secrets.js";
 export * from "./security/url-guard.js";
@@ -9,9 +10,11 @@ export * from "./resilience/retry.js";
 export * from "./intelligence/defect-keywords.js";
 export * from "./intelligence/defect-detector.js";
 export * from "./intelligence/price-extractor.js";
+export * from "./intelligence/foreign-price.js";
 export * from "./intelligence/product-matcher.js";
 export * from "./intelligence/freshness.js";
 export * from "./intelligence/market-value.js";
+export * from "./intelligence/eligibility.js";
 export * from "./intelligence/risk-assessment.js";
 export * from "./intelligence/deal-score.js";
 export * from "./intelligence/compare-and-alternatives.js";

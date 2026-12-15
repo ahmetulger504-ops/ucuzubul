@@ -1,3 +1,4 @@
+import { sourceRegion, extractForeignPrice, regionalPrice, type Region } from "@ucuzubul/core";
 import { timingSafeEqual } from "node:crypto";
 import {
   MarketplaceSearchEngine,
@@ -27,7 +28,21 @@ import {
 import { z } from "zod";
 import { buildOpenApiSpec } from "./openapi.js";
 
-const SourceEnum = z.enum(["sahibinden", "dolap", "letgo", "gardrops"]);
+const SourceEnum = z.enum([
+  "sahibinden",
+  "dolap",
+  "letgo",
+  "gardrops",
+  "kleinanzeigen",
+  "leboncoin",
+  "wallapop",
+  "subito",
+  "marktplaats",
+  "ebay_uk",
+  "gumtree",
+  "ebay_us",
+  "mercari_us",
+]);
 
 const ListingBodySchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -40,6 +55,7 @@ const ListingBodySchema = z.object({
 });
 
 const SearchSchema = z.object({
+  country: z.enum(["TR", "DE", "FR", "ES", "IT", "NL", "GB", "US"]).optional(),
   query: z.string().trim().min(2).max(120),
   sources: z.array(SourceEnum).min(1).max(4).optional(),
   mode: z.enum(["safe", "all"]).default("safe"),
@@ -110,7 +126,7 @@ const AlternativesSchema = z.object({
 
 const TrackerSchema = z.object({
   action: z.enum(["watch", "check", "list", "history", "remove"]),
-  idOrQuery: z.string().trim().min(2).max(120).optional(),
+  idOrQuery: z.string().trim().min(2).max(256).optional(),
   query: z.string().trim().min(2).max(120).optional(),
   sources: z.array(SourceEnum).min(1).max(4).optional(),
   targetPriceTL: z.number().positive().max(500_000_000).nullable().optional(),
@@ -129,6 +145,11 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
     input.priceTL !== undefined && input.priceTL !== null
       ? { priceTL: input.priceTL, confidence: 0.5, source: "title" as const }
       : extractPriceTLDetailed({ title: cleanTitle.text, description: cleanDesc.text });
+  const region = sourceRegion(input.source);
+  const foreign = region !== undefined && region !== "TR";
+  const originalPrice = foreign
+    ? extractForeignPrice(cleanTitle.text, cleanDesc.text, region)
+    : undefined;
   const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`);
   const freshness = input.url
     ? evaluateFreshness({
@@ -152,8 +173,9 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
       deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
     source: input.source,
     title: cleanTitle.text || "(No title)",
-    priceTL: price.priceTL,
-    city: input.city ?? extractCity(cleanTitle.text, cleanDesc.text),
+    priceTL: foreign ? null : price.priceTL,
+    ...(originalPrice ? { originalPrice } : {}),
+    city: input.city ?? (foreign ? null : extractCity(cleanTitle.text, cleanDesc.text)),
     imageUrl: null,
     url: canonicalUrl,
     canonicalUrl,
@@ -165,8 +187,8 @@ function hydrateListing(input: z.infer<typeof ListingBodySchema>): Listing {
     negatedDefectTerms: defects.negatedTerms,
     defectSeverity: defects.severity,
     conditionGrade: defects.conditionGrade,
-    priceConfidence: price.confidence,
-    priceSource: price.source,
+    priceConfidence: foreign ? (originalPrice ? 0.55 : 0) : price.confidence,
+    priceSource: foreign ? "none" : price.source,
     matchScore: 1,
     matchedTokens: [],
     freshnessStatus: freshness.freshnessStatus,
@@ -228,6 +250,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
   });
 
   const json = (status: number, body: unknown, extraHeaders?: Record<string, string>) =>
@@ -237,12 +260,28 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
     });
 
   async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
-    const raw = await req.text();
-    if (Buffer.byteLength(raw, "utf-8") > MAX_BODY_BYTES) {
-      throw new UcuzuBulError("INVALID_INPUT", "Request body exceeds 512KB limit.", {
-        statusCode: 413,
-      });
+    const reader = req.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (reader) {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_BODY_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            throw new UcuzuBulError("INVALID_INPUT", "Request body exceeds 512KB limit.", {
+              statusCode: 413,
+            });
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
     }
+    const raw = Buffer.concat(chunks).toString("utf-8");
     let parsedJson: unknown;
     try {
       parsedJson = raw ? JSON.parse(raw) : {};
@@ -306,14 +345,30 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
 
       if (path === "/v1/search" && req.method === "POST") {
         const body = await parseBody(req, SearchSchema);
+        if (
+          body.minPriceTL !== undefined &&
+          body.maxPriceTL !== undefined &&
+          body.minPriceTL > body.maxPriceTL
+        ) {
+          throw new UcuzuBulError("INVALID_INPUT", "Minimum price must not exceed maximum price.");
+        }
         const searchRes = await engine.search({
           query: body.query,
+          country: body.country,
           sources: body.sources,
           limitPerSource: body.limitPerSource,
           maxApiCalls: body.maxApiCalls,
           useCache: body.useCache,
           verifyFreshness: body.verifyFreshness,
         });
+        if (
+          searchRes.country !== "TR" &&
+          (body.minPriceTL !== undefined || body.maxPriceTL !== undefined || body.city)
+        )
+          throw new UcuzuBulError(
+            "INVALID_INPUT",
+            "TRY price and Turkish city filters require country TR.",
+          );
         let listings = searchRes.results.flatMap((r) => r.listings);
         if (body.mode === "safe") listings = listings.filter((l) => !l.hasDefect);
         if (body.minPriceTL !== undefined) {
@@ -328,11 +383,13 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         }
         listings.sort(
           (a, b) =>
-            (a.priceTL ?? Number.POSITIVE_INFINITY) - (b.priceTL ?? Number.POSITIVE_INFINITY),
+            (regionalPrice(a, (searchRes.country ?? "TR") as Region) ?? Number.POSITIVE_INFINITY) -
+            (regionalPrice(b, (searchRes.country ?? "TR") as Region) ?? Number.POSITIVE_INFINITY),
         );
         const marketEstimate = estimateMarketValue(listings, { query: body.query });
         return json(200, {
           query: searchRes.query,
+          country: searchRes.country,
           status: searchRes.status,
           mode: body.mode,
           totalCount: listings.length,
@@ -438,7 +495,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
           benchmark = res.results.flatMap((r) => r.listings);
         }
         const marketEstimate = estimateMarketValue(benchmark, {
-          query: body.query ?? target.title,
+          query: body.query ?? "",
         });
         const risk = assessListingRisk(target, marketEstimate);
         const deal = calculateDealScore(target, marketEstimate, risk);
@@ -451,7 +508,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         let marketEstimate;
         if (body.benchmarkListings && body.benchmarkListings.length > 0) {
           marketEstimate = estimateMarketValue(body.benchmarkListings.map(hydrateListing), {
-            query: body.query ?? target.title,
+            query: body.query ?? "",
           });
         } else if (body.query) {
           const res = await engine.search({
@@ -549,7 +606,12 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
       }
 
       if (path.startsWith("/v1/tracker/") && req.method === "DELETE") {
-        const id = decodeURIComponent(path.slice("/v1/tracker/".length));
+        let id: string;
+        try {
+          id = decodeURIComponent(path.slice("/v1/tracker/".length));
+        } catch {
+          throw new UcuzuBulError("INVALID_INPUT", "Malformed watch ID.");
+        }
         if (!id) throw new UcuzuBulError("INVALID_INPUT", "Watch ID is required.");
         return json(200, await tracker.remove(id));
       }

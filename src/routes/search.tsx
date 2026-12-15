@@ -1,3 +1,10 @@
+import {
+  REGIONS,
+  regionSources,
+  regionalPrice,
+  isRegion,
+  type Region,
+} from "@ucuzubul/core/regions";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -6,6 +13,14 @@ import { z } from "zod";
 import { useEffect, useMemo, useState } from "react";
 import { searchMarketplaces } from "@/lib/marketplace-search.functions";
 import { useExclusionKeywords } from "@/lib/use-exclusion-keywords";
+import { getReferenceRates } from "@/lib/exchange-rates.functions";
+import {
+  DISPLAY_CURRENCIES,
+  isDisplayCurrency,
+  convertReferencePrice,
+  type DisplayCurrency,
+  type RateSnapshot,
+} from "@/lib/exchange-rates";
 import { SearchAutocomplete } from "@/components/search-autocomplete";
 import { useSearchHistory } from "@/lib/use-search-history";
 import {
@@ -15,14 +30,8 @@ import {
   type SearchResponse,
 } from "@/lib/marketplace/types";
 
-const ALL_SOURCES: MarketplaceSource[] = [
-  "sahibinden",
-  "dolap",
-  "letgo",
-  "gardrops",
-];
-
 const searchSchema = z.object({
+  country: fallback(z.enum(["TR", "DE", "FR", "ES", "IT", "NL", "GB", "US"]), "TR").default("TR"),
   q: fallback(z.string(), "").default(""),
   sources: fallback(z.string(), "sahibinden,dolap,letgo,gardrops").default(
     "sahibinden,dolap,letgo,gardrops",
@@ -39,18 +48,15 @@ export const Route = createFileRoute("/search")({
   validateSearch: zodValidator(searchSchema),
   component: SearchPage,
   head: ({ match }) => {
-    const q =
-      (match.search as { q?: string } | undefined)?.q?.toString() ?? "";
-    const title = q
-      ? `${q} — 2. el arama sonuçları · UcuzBul`
-      : "Arama · UcuzBul";
+    const q = (match.search as { q?: string } | undefined)?.q?.toString() ?? "";
+    const title = q ? `${q} — 2. el arama sonuçları · UcuzBul` : "Arama · UcuzBul";
     return {
       meta: [
         { title },
         {
           name: "description",
           content: q
-            ? `${q} için Sahibinden, Dolap, Letgo ve Gardrops'ta en ucuz 2. el ilanlar.`
+            ? `${q} için bölgesel pazaryerlerinde 2. el ilanlar.`
             : "2. el pazaryerlerinde ürün arama.",
         },
       ],
@@ -58,20 +64,33 @@ export const Route = createFileRoute("/search")({
   },
 });
 
-function parseSources(csv: string): MarketplaceSource[] {
+function parseSources(csv: string, available: MarketplaceSource[]): MarketplaceSource[] {
   const set = new Set(
     csv
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean),
   );
-  return ALL_SOURCES.filter((s) => set.has(s));
+  const selected = available.filter((s) => set.has(s));
+  return selected.length ? selected : available;
 }
 
 function SearchPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/search" });
-  const sources = parseSources(search.sources);
+  const country: Region = isRegion(search.country) ? search.country : "TR";
+  const [displayCurrency, setDisplayCurrency] = useState<DisplayCurrency | "">("");
+  const fxFn = useServerFn(getReferenceRates);
+  const convert = displayCurrency !== "" && displayCurrency !== REGIONS[country].currency;
+  const rates = useQuery({
+    queryKey: ["reference-exchange-rates"],
+    queryFn: () => fxFn(),
+    enabled: convert,
+    staleTime: 3_600_000,
+    retry: false,
+  });
+  const ALL_SOURCES = regionSources(country);
+  const sources = parseSources(search.sources, ALL_SOURCES);
   const query = search.q.trim();
   const {
     keywords: exclusions,
@@ -81,22 +100,23 @@ function SearchPage() {
   } = useExclusionKeywords();
   const [exclusionInput, setExclusionInput] = useState("");
   const [headerQ, setHeaderQ] = useState(query);
+  useEffect(() => setHeaderQ(query), [query]);
   const { push: pushHistory } = useSearchHistory();
 
   useEffect(() => {
-    if (query.length >= 2) pushHistory(query);
+    if (query.length >= 2 && query.length <= 120) pushHistory(query);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
   const searchFn = useServerFn(searchMarketplaces);
 
   const { data, isFetching, isError, error, refetch } = useQuery<SearchResponse>({
-    queryKey: ["marketplace-search", query, sources.join(",")],
-    enabled: query.length >= 2 && sources.length > 0,
+    queryKey: ["marketplace-search", query, country, sources.join(",")],
+    enabled: query.length >= 2 && query.length <= 120 && sources.length > 0,
     staleTime: 60_000,
     queryFn: () =>
       searchFn({
-        data: { query, sources, limitPerSource: 25 },
+        data: { query, country, sources, limitPerSource: 25 },
       }),
   });
 
@@ -111,7 +131,7 @@ function SearchPage() {
       list = list.filter((l) => !l.hasDefect);
     }
     if (search.priced === 1) {
-      list = list.filter((l) => l.priceTL !== null);
+      list = list.filter((l) => regionalPrice(l, country) !== null);
     }
     if (exclusions.length > 0) {
       list = list.filter((l) => {
@@ -120,37 +140,47 @@ function SearchPage() {
       });
     }
     if (search.min > 0) {
-      list = list.filter((l) => l.priceTL !== null && l.priceTL >= search.min);
+      list = list.filter((l) => (regionalPrice(l, country) ?? -1) >= search.min);
     }
     if (search.max > 0) {
-      list = list.filter((l) => l.priceTL !== null && l.priceTL <= search.max);
+      list = list.filter((l) => (regionalPrice(l, country) ?? Infinity) <= search.max);
     }
-    if (search.city.trim()) {
-      const c = search.city.trim().toLowerCase();
-      list = list.filter((l) => (l.city ?? "").toLowerCase().includes(c));
+    if (country === "TR" && search.city.trim()) {
+      const c = search.city.trim().toLocaleLowerCase("tr-TR");
+      list = list.filter((l) => (l.city ?? "").toLocaleLowerCase("tr-TR").includes(c));
     }
     if (search.sort === "cheap") {
       list = [...list].sort(
         (a, b) =>
-          (a.priceTL ?? Number.POSITIVE_INFINITY) -
-          (b.priceTL ?? Number.POSITIVE_INFINITY),
+          (regionalPrice(a, country) ?? Number.POSITIVE_INFINITY) -
+          (regionalPrice(b, country) ?? Number.POSITIVE_INFINITY),
       );
     } else if (search.sort === "expensive") {
       list = [...list].sort(
         (a, b) =>
-          (b.priceTL ?? Number.NEGATIVE_INFINITY) -
-          (a.priceTL ?? Number.NEGATIVE_INFINITY),
+          (regionalPrice(b, country) ?? Number.NEGATIVE_INFINITY) -
+          (regionalPrice(a, country) ?? Number.NEGATIVE_INFINITY),
       );
     }
     return list;
-  }, [allListings, exclusions, search.mode, search.priced, search.min, search.max, search.city, search.sort]);
+  }, [
+    allListings,
+    exclusions,
+    search.mode,
+    search.priced,
+    search.min,
+    search.max,
+    search.city,
+    search.sort,
+    country,
+  ]);
 
   const stats = useMemo(() => {
     const total = allListings.length;
     const clean = allListings.filter((l) => !l.hasDefect).length;
-    const priced = allListings.filter((l) => l.priceTL !== null).length;
+    const priced = allListings.filter((l) => regionalPrice(l, country) !== null).length;
     return { total, clean, priced };
-  }, [allListings]);
+  }, [allListings, country]);
 
   const updateSearch = (patch: Record<string, unknown>) =>
     navigate({
@@ -158,9 +188,7 @@ function SearchPage() {
     });
 
   const toggleSource = (s: MarketplaceSource) => {
-    const next = sources.includes(s)
-      ? sources.filter((x) => x !== s)
-      : [...sources, s];
+    const next = sources.includes(s) ? sources.filter((x) => x !== s) : [...sources, s];
     updateSearch({
       sources: (next.length ? next : ALL_SOURCES).join(","),
     });
@@ -170,7 +198,7 @@ function SearchPage() {
     const map: Record<string, number> = {};
     for (const l of allListings) map[l.source] = (map[l.source] ?? 0) + 1;
     return map;
-  }, [allListings]);
+  }, [allListings, country]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -263,6 +291,61 @@ function SearchPage() {
             </label>
           </FilterCard>
 
+          <FilterCard title="Arama ülkesi">
+            <select
+              value={country}
+              className="w-full rounded-lg border bg-background p-2"
+              onChange={(e) => {
+                const next = e.target.value as Region;
+                updateSearch({
+                  country: next,
+                  sources: regionSources(next).join(","),
+                  min: 0,
+                  max: 0,
+                  city: "",
+                });
+              }}
+            >
+              {Object.entries(REGIONS).map(([code, r]) => (
+                <option key={code} value={code}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            {country !== "TR" && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Yabancı dilde kusur analizi sınırlıdır; kargo ve teslimat doğrulanmaz.
+              </p>
+            )}
+          </FilterCard>
+          <FilterCard title="Gösterim para birimi">
+            <select
+              aria-label="Gösterim para birimi"
+              className="w-full rounded-lg border bg-background p-2"
+              value={displayCurrency}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next === "" || isDisplayCurrency(next)) setDisplayCurrency(next);
+              }}
+            >
+              <option value="">Orijinal fiyat</option>
+              {DISPLAY_CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            {convert && (
+              <p className="mt-2 text-xs text-muted-foreground" role="status">
+                {rates.isFetching
+                  ? "Referans kur alınıyor."
+                  : rates.data
+                    ? `Frankfurter referans kuru, ${rates.data.date}. Kargo, vergi ve ödeme kuru dahil değil.`
+                    : "Referans kur alınamadı. Yalnızca orijinal fiyat gösteriliyor."}
+              </p>
+            )}
+          </FilterCard>
+
           <FilterCard title="Kaynak siteler">
             {ALL_SOURCES.map((s) => (
               <label
@@ -278,21 +361,27 @@ function SearchPage() {
                   {SOURCE_LABEL[s]}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {perSourceCount[s] ?? 0}
+                  {!sources.includes(s)
+                    ? "Seçili değil"
+                    : isFetching
+                      ? "Aranıyor"
+                      : data?.results.find((r) => r.source === s)?.error
+                        ? "Arama hatası"
+                        : !data
+                          ? "Henüz aranmadı"
+                          : `${perSourceCount[s] ?? 0} sonuç`}
                 </span>
               </label>
             ))}
           </FilterCard>
 
-          <FilterCard title="Fiyat aralığı (TL)">
+          <FilterCard title={`Fiyat aralığı (${REGIONS[country].currency})`}>
             <div className="flex items-center gap-2">
               <input
                 type="number"
                 min={0}
                 value={search.min || ""}
-                onChange={(e) =>
-                  updateSearch({ min: Number(e.target.value) || 0 })
-                }
+                onChange={(e) => updateSearch({ min: Number(e.target.value) || 0 })}
                 placeholder="En az"
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
               />
@@ -301,25 +390,24 @@ function SearchPage() {
                 type="number"
                 min={0}
                 value={search.max || ""}
-                onChange={(e) =>
-                  updateSearch({ max: Number(e.target.value) || 0 })
-                }
+                onChange={(e) => updateSearch({ max: Number(e.target.value) || 0 })}
                 placeholder="En çok"
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
               />
             </div>
           </FilterCard>
 
-          <FilterCard title="Şehir">
-            <input
-              type="text"
-              value={search.city}
-              onChange={(e) => updateSearch({ city: e.target.value })}
-              placeholder="Örn: İstanbul"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
-            />
-          </FilterCard>
-
+          {country === "TR" && (
+            <FilterCard title="Şehir">
+              <input
+                type="text"
+                value={search.city}
+                onChange={(e) => updateSearch({ city: e.target.value })}
+                placeholder="Örn: İstanbul"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+              />
+            </FilterCard>
+          )}
           <FilterCard title="Sıralama">
             <select
               value={search.sort}
@@ -336,9 +424,7 @@ function SearchPage() {
               <input
                 type="checkbox"
                 checked={search.priced === 1}
-                onChange={(e) =>
-                  updateSearch({ priced: e.target.checked ? 1 : 0 })
-                }
+                onChange={(e) => updateSearch({ priced: e.target.checked ? 1 : 0 })}
               />
               <span className="text-sm">Fiyatsız ilanları gizle</span>
             </label>
@@ -346,8 +432,8 @@ function SearchPage() {
 
           <FilterCard title="Asla gösterme (kendi kuralların)">
             <p className="px-1 pb-1 text-xs text-muted-foreground">
-              Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında
-              saklanır, aramalar arası korunur.
+              Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında saklanır, aramalar
+              arası korunur.
             </p>
             <form
               onSubmit={(e) => {
@@ -388,9 +474,7 @@ function SearchPage() {
                       title="Kaldırmak için tıkla"
                     >
                       <span>{k}</span>
-                      <span className="text-muted-foreground group-hover:text-destructive">
-                        ×
-                      </span>
+                      <span className="text-muted-foreground group-hover:text-destructive">×</span>
                     </button>
                   ))}
                 </div>
@@ -414,8 +498,8 @@ function SearchPage() {
             </h1>
             {data && (
               <span className="text-sm text-muted-foreground">
-                {filtered.length} gösteriliyor · {stats.total} bulundu ·{" "}
-                {stats.clean} sıkıntısız · {stats.priced} fiyatlı
+                {filtered.length} gösteriliyor · {stats.total} bulundu · {stats.clean} sıkıntısız ·{" "}
+                {stats.priced} fiyatlı
               </span>
             )}
           </div>
@@ -426,6 +510,11 @@ function SearchPage() {
             </div>
           )}
 
+          {query && (query.length < 2 || query.length > 120) && (
+            <div role="alert" className="rounded-xl border border-border bg-card p-4 text-sm">
+              Ürün adı 2–120 karakter arasında olmalıdır.
+            </div>
+          )}
           {query && isFetching && !data && <SkeletonList />}
 
           {query && isFetching && !data && (
@@ -440,9 +529,7 @@ function SearchPage() {
                   <div className="font-semibold">
                     Sahibinden, Dolap, Letgo ve Gardrops taranıyor…
                   </div>
-                  <div className="text-xs text-muted-foreground">
-                    Bu birkaç saniye sürebilir.
-                  </div>
+                  <div className="text-xs text-muted-foreground">Bu birkaç saniye sürebilir.</div>
                 </div>
               </div>
             </div>
@@ -450,12 +537,8 @@ function SearchPage() {
 
           {isError && (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
-              <div className="font-semibold text-destructive">
-                Arama başarısız oldu.
-              </div>
-              <div className="mt-1 text-muted-foreground">
-                {(error as Error)?.message}
-              </div>
+              <div className="font-semibold text-destructive">Arama başarısız oldu.</div>
+              <div className="mt-1 text-muted-foreground">{(error as Error)?.message}</div>
               <button
                 onClick={() => refetch()}
                 className="mt-3 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium"
@@ -468,15 +551,42 @@ function SearchPage() {
           {data && (
             <>
               <SourceStatus response={data} />
-              {filtered.length === 0 && !isFetching ? (
+              {data.telemetry?.provider === "authorized_local_catalog" && (
+                <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
+                  Yerel katalog modu: Bu sonuçlar canlı pazaryeri verisi değildir. Örnek katalog
+                  kullanılıyorsa fiyatlar ve ilanlar temsili olabilir.
+                </div>
+              )}
+              {data.status === "partial" && (
+                <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
+                  Bazı kaynaklar yanıt vermedi. Sonuçlar eksik olabilir.
+                </div>
+              )}
+              {data.status === "unavailable" && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
+                >
+                  Kaynaklara ulaşılamadı. Bu durum ürünün satışta olmadığı anlamına gelmez.
+                  <button onClick={() => refetch()} className="ml-3 underline">
+                    Tekrar dene
+                  </button>
+                </div>
+              )}
+              {data.status === "unavailable" ? null : filtered.length === 0 && !isFetching ? (
                 <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-                  Filtrelere uyan ilan bulunamadı. Doğrulama modunu
-                  &quot;Hepsi&quot; yaparak tüm ilanları görebilirsin.
+                  Filtrelere uyan ilan bulunamadı. Doğrulama modunu &quot;Hepsi&quot; yaparak tüm
+                  ilanları görebilirsin.
                 </div>
               ) : (
                 <ul className="grid gap-3">
                   {filtered.map((l) => (
-                    <ListingCard key={l.id} listing={l} />
+                    <ListingCard
+                      key={l.id}
+                      listing={l}
+                      displayCurrency={convert ? displayCurrency : ""}
+                      rates={rates.data}
+                    />
                   ))}
                 </ul>
               )}
@@ -484,8 +594,8 @@ function SearchPage() {
           )}
 
           <p className="pt-4 text-xs text-muted-foreground">
-            Not: Kusur filtresi anahtar kelime bazlıdır ve %100 garanti vermez.
-            Satın almadan önce ilanı orijinal kaynakta mutlaka kontrol et.
+            Not: Kusur filtresi anahtar kelime bazlıdır ve %100 garanti vermez. Satın almadan önce
+            ilanı orijinal kaynakta mutlaka kontrol et.
           </p>
         </section>
       </main>
@@ -493,13 +603,7 @@ function SearchPage() {
   );
 }
 
-function FilterCard({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function FilterCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-4">
       <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -523,9 +627,7 @@ function SourceStatus({ response }: { response: SearchResponse }) {
           }`}
           title={r.error ?? ""}
         >
-          <span className="font-semibold text-foreground">
-            {SOURCE_LABEL[r.source]}
-          </span>
+          <span className="font-semibold text-foreground">{SOURCE_LABEL[r.source]}</span>
           {r.error ? "hata" : `${r.listings.length} ilan`}
         </span>
       ))}
@@ -543,7 +645,23 @@ function safeDisplayUrl(raw: string | null | undefined): string | null {
   }
 }
 
-function ListingCard({ listing }: { listing: Listing }) {
+function ListingCard({
+  listing,
+  displayCurrency,
+  rates,
+}: {
+  listing: Listing;
+  displayCurrency: DisplayCurrency | "";
+  rates?: RateSnapshot | null;
+}) {
+  const original =
+    listing.priceTL !== null
+      ? { amount: listing.priceTL, currency: "TRY" as const }
+      : listing.originalPrice;
+  const converted =
+    original && displayCurrency && displayCurrency !== original.currency
+      ? convertReferencePrice(original.amount, original.currency, displayCurrency, rates)
+      : null;
   const safeHref = safeDisplayUrl(listing.url) ?? "#";
   const safeImage = safeDisplayUrl(listing.imageUrl);
   return (
@@ -589,10 +707,39 @@ function ListingCard({ listing }: { listing: Listing }) {
           <div className="text-lg font-bold sm:text-xl">
             {listing.priceTL !== null
               ? `${listing.priceTL.toLocaleString("tr-TR")} ₺`
-              : "Fiyat belirtilmemiş"}
+              : listing.originalPrice
+                ? new Intl.NumberFormat("tr-TR", {
+                    style: "currency",
+                    currency: listing.originalPrice.currency,
+                  }).format(listing.originalPrice.amount)
+                : "Fiyat belirtilmemiş"}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {converted !== null && displayCurrency && (
+              <span>
+                Yaklaşık{" "}
+                {new Intl.NumberFormat("tr-TR", {
+                  style: "currency",
+                  currency: displayCurrency,
+                }).format(converted)}
+              </span>
+            )}
             {listing.city && <span>{listing.city}</span>}
+            {(listing.priceTL !== null || listing.originalPrice) &&
+              listing.priceConfidence < 0.5 && (
+                <span className="rounded-md border border-border px-2 py-0.5">Fiyat belirsiz</span>
+              )}
+            {listing.variantMismatch && (
+              <span className="rounded-md border border-border px-2 py-0.5">
+                Model farklı olabilir
+              </span>
+            )}
+            {listing.freshnessStatus === "stale" && (
+              <span className="rounded-md border border-border px-2 py-0.5">Eski ilan</span>
+            )}
+            {listing.availabilityStatus === "reserved" && (
+              <span className="rounded-md border border-border px-2 py-0.5">Rezerve olabilir</span>
+            )}
             {listing.hasDefect && (
               <span
                 className="rounded-md border px-2 py-0.5"
@@ -633,10 +780,7 @@ function SkeletonList() {
   return (
     <ul className="grid gap-3">
       {Array.from({ length: 5 }).map((_, i) => (
-        <li
-          key={i}
-          className="flex gap-4 rounded-2xl border border-border bg-card p-4"
-        >
+        <li key={i} className="flex gap-4 rounded-2xl border border-border bg-card p-4">
           <div className="h-28 w-28 shrink-0 animate-pulse rounded-xl bg-muted" />
           <div className="flex-1 space-y-2 py-2">
             <div className="h-4 w-3/4 animate-pulse rounded bg-muted" />

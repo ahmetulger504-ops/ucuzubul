@@ -31,7 +31,12 @@ export function calculateDealScore(
 ): DealScoreResult {
   const risk = riskInput ?? assessListingRisk(listing, marketEstimate);
 
-  if (listing.priceTL === null) {
+  if (
+    listing.priceTL === null ||
+    !Number.isFinite(listing.priceTL) ||
+    listing.priceTL <= 0 ||
+    listing.priceConfidence < 0.5
+  ) {
     return {
       listingId: listing.id,
       dealScore: 15,
@@ -77,7 +82,14 @@ export function calculateDealScore(
   const dealScore = Math.max(0, Math.min(100, rawScore));
 
   let tier: DealTier = "fair";
-  if (risk.riskLevel === "critical" || listing.defectSeverity === "critical") {
+  if (
+    risk.riskLevel === "critical" ||
+    listing.defectSeverity === "critical" ||
+    listing.freshnessStatus === "unavailable" ||
+    listing.availabilityStatus === "sold_or_inactive" ||
+    listing.availabilityStatus === "reserved" ||
+    listing.availabilityStatus === "non_listing_page"
+  ) {
     tier = "avoid";
   } else if (dealScore >= 80) {
     tier = "exceptional";

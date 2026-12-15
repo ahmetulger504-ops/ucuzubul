@@ -1,0 +1,602 @@
+[
+  {
+    "id": "P001",
+    "title": "24.500 TL",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P002",
+    "title": "₺24.500",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P003",
+    "title": "24.500 ₺",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P004",
+    "title": "24500 TRY",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P005",
+    "title": "24,500 TRY",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P006",
+    "title": "24 500 TL",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P007",
+    "title": "24 500 TL",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P008",
+    "title": "24.500,75 TL",
+    "description": "",
+    "expected": 24501
+  },
+  {
+    "id": "P009",
+    "title": "24,500.75 TRY",
+    "description": "",
+    "expected": 24501
+  },
+  {
+    "id": "P010",
+    "title": "32,5 bin TL",
+    "description": "",
+    "expected": 32500
+  },
+  {
+    "id": "P011",
+    "title": "32.5k TL",
+    "description": "",
+    "expected": 32500
+  },
+  {
+    "id": "P012",
+    "title": "1,2 milyon TL",
+    "description": "",
+    "expected": 1200000
+  },
+  {
+    "id": "P013",
+    "title": "2 milyon",
+    "description": "",
+    "expected": 2000000
+  },
+  {
+    "id": "P014",
+    "title": "3 bin",
+    "description": "",
+    "expected": 3000
+  },
+  {
+    "id": "P015",
+    "title": "Fiyatı: 950",
+    "description": "",
+    "expected": 950
+  },
+  {
+    "id": "P016",
+    "title": "Fiyat: 1250",
+    "description": "",
+    "expected": 1250
+  },
+  {
+    "id": "P017",
+    "title": "₺ 1.250,50",
+    "description": "",
+    "expected": 1251
+  },
+  {
+    "id": "P018",
+    "title": "TL 2500",
+    "description": "",
+    "expected": 2500
+  },
+  {
+    "id": "P019",
+    "title": "TRY 2500",
+    "description": "",
+    "expected": 2500
+  },
+  {
+    "id": "P020",
+    "title": "1500 lira",
+    "description": "",
+    "expected": 1500
+  },
+  {
+    "id": "P021",
+    "title": "1500 liradan",
+    "description": "",
+    "expected": 1500
+  },
+  {
+    "id": "P022",
+    "title": "1500 liraya",
+    "description": "",
+    "expected": 1500
+  },
+  {
+    "id": "P023",
+    "title": "50 TL",
+    "description": "",
+    "expected": 50
+  },
+  {
+    "id": "P024",
+    "title": "500000000 TL",
+    "description": "",
+    "expected": 500000000
+  },
+  {
+    "id": "P025",
+    "title": "1.000.000 TL",
+    "description": "",
+    "expected": 1000000
+  },
+  {
+    "id": "P026",
+    "title": "1,000,000 TRY",
+    "description": "",
+    "expected": 1000000
+  },
+  {
+    "id": "P027",
+    "title": "900,49 TL",
+    "description": "",
+    "expected": 900
+  },
+  {
+    "id": "P028",
+    "title": "900,50 TL",
+    "description": "",
+    "expected": 901
+  },
+  {
+    "id": "P029",
+    "title": "PS5 1 TB 19500 TL",
+    "description": "",
+    "expected": 19500
+  },
+  {
+    "id": "P030",
+    "title": "RTX 4060 8 GB 11000 TL",
+    "description": "",
+    "expected": 11000
+  },
+  {
+    "id": "P031",
+    "title": "iPhone 13 128GB 23.500 TL",
+    "description": "",
+    "expected": 23500
+  },
+  {
+    "id": "P032",
+    "title": "16 GB RAM 3200 MHz 1000 TL",
+    "description": "",
+    "expected": 1000
+  },
+  {
+    "id": "P033",
+    "title": "Fiyat: 12 bin",
+    "description": "",
+    "expected": 12000
+  },
+  {
+    "id": "P034",
+    "title": "₺12 bin",
+    "description": "",
+    "expected": 12000
+  },
+  {
+    "id": "P035",
+    "title": "12 bin ₺",
+    "description": "",
+    "expected": 12000
+  },
+  {
+    "id": "P036",
+    "title": "1.5 milyon TL",
+    "description": "",
+    "expected": 1500000
+  },
+  {
+    "id": "P037",
+    "title": "2.25 bin TL",
+    "description": "",
+    "expected": 2250
+  },
+  {
+    "id": "P038",
+    "title": "Fiyat: 1.250,50",
+    "description": "",
+    "expected": 1251
+  },
+  {
+    "id": "P039",
+    "title": "Fiyatı 2000 TL",
+    "description": "",
+    "expected": 2000
+  },
+  {
+    "id": "P040",
+    "title": "Telefon - 24.500 TL",
+    "description": "",
+    "expected": 24500
+  },
+  {
+    "id": "P041",
+    "title": "Telefon",
+    "description": "Fiyatı: 19.500",
+    "expected": 19500
+  },
+  {
+    "id": "P042",
+    "title": "Telefon 15000 TL",
+    "description": "Kargo 90 TL",
+    "expected": 15000
+  },
+  {
+    "id": "P043",
+    "title": "Telefon",
+    "description": "Aylık 1400 TL taksit; peşin 21000 TL",
+    "expected": 21000
+  },
+  {
+    "id": "P044",
+    "title": "Telefon",
+    "description": "500 TL indirim yaptım 11000 TL",
+    "expected": 11000
+  },
+  {
+    "id": "P045",
+    "title": "Tablet 6000 TL",
+    "description": "Kapora 500 TL",
+    "expected": 6000
+  },
+  {
+    "id": "P046",
+    "title": "Kamera 8500 TL",
+    "description": "250 TL kargo",
+    "expected": 8500
+  },
+  {
+    "id": "P047",
+    "title": "Telefon",
+    "description": "Fiyat: 2500 TL. Kargo 100 TL.",
+    "expected": 2500
+  },
+  {
+    "id": "P048",
+    "title": "Telefon",
+    "description": "Kapora 500 TL. 10000 TL",
+    "expected": 10000
+  },
+  {
+    "id": "P049",
+    "title": "Telefon",
+    "description": "1000 TL taksit. 12000 TL",
+    "expected": 12000
+  },
+  {
+    "id": "P050",
+    "title": "Telefon 20000 TL",
+    "description": "Kılıf hediye",
+    "expected": 20000
+  },
+  {
+    "id": "P051",
+    "title": "Kulaklık 2500 TL",
+    "description": "Kargo ücreti: 90 TL",
+    "expected": 2500
+  },
+  {
+    "id": "P052",
+    "title": "Laptop 32.000 TL",
+    "description": "500 TL komisyon",
+    "expected": 32000
+  },
+  {
+    "id": "P053",
+    "title": "Telefon",
+    "description": "Shipping 150 TL. Price 15000 TL",
+    "expected": 15000
+  },
+  {
+    "id": "P054",
+    "title": "Telefon",
+    "description": "Peşinat 2000 TL; fiyat 18000 TL",
+    "expected": 18000
+  },
+  {
+    "id": "P055",
+    "title": "Telefon",
+    "description": "Fiyat: 20000. Aylık 2000 TL.",
+    "expected": 20000
+  },
+  {
+    "id": "P056",
+    "title": "Telefon",
+    "description": "Fiyat 3000 TL; kargo 100 TL",
+    "expected": 3000
+  },
+  {
+    "id": "P057",
+    "title": "Telefon",
+    "description": "Kargo fiyatı 150 TL; satış 6000 TL",
+    "expected": 6000
+  },
+  {
+    "id": "P058",
+    "title": "Telefon",
+    "description": "200 TL kapora, 5000 TL",
+    "expected": 5000
+  },
+  {
+    "id": "P059",
+    "title": "Telefon",
+    "description": "Ayda 500 TL; fiyat 6000 TL",
+    "expected": 6000
+  },
+  {
+    "id": "P060",
+    "title": "Telefon",
+    "description": "500 TL indirim; 4500 TL",
+    "expected": 4500
+  },
+  {
+    "id": "P061",
+    "title": "500 TL kargo",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P062",
+    "title": "Kargo 500 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P063",
+    "title": "Kargo fiyatı: 500 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P064",
+    "title": "Kapora 500 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P065",
+    "title": "500 TL kapora",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P066",
+    "title": "Aylık 500 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P067",
+    "title": "500 TL taksit",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P068",
+    "title": "Ayda 500 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P069",
+    "title": "Peşinat 500 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P070",
+    "title": "Komisyon 500 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P071",
+    "title": "500 TL indirim",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P072",
+    "title": "500 TL fark",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P073",
+    "title": "Fiyat: 1200 USD",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P074",
+    "title": "Fiyat: 1200 EUR",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P075",
+    "title": "Fiyat: 1200 GBP",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P076",
+    "title": "Fiyat: 1200 $",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P077",
+    "title": "Fiyat: 1200 €",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P078",
+    "title": "Fiyat: 1200 £",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P079",
+    "title": "500 USD",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P080",
+    "title": "500 EUR",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P081",
+    "title": "500 GBP",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P082",
+    "title": "-1000 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P083",
+    "title": "12.34.567 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P084",
+    "title": "12,34,567 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P085",
+    "title": "49 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P086",
+    "title": "500000001 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P087",
+    "title": "0 TL",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P088",
+    "title": "Fiyat: 128 GB",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P089",
+    "title": "Fiyat: 100 Hz",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P090",
+    "title": "Fiyat: 500 km",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P091",
+    "title": "iPhone 13 128GB",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P092",
+    "title": "RTX 4090 24 GB",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P093",
+    "title": "32 GB RAM",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P094",
+    "title": "Fiyat: 500 adet",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P095",
+    "title": "Fiyat: 1000 dolar",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P096",
+    "title": "Fiyat: 1000 euro",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P097",
+    "title": "500 TL kredi",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P098",
+    "title": "500 TL favori",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P099",
+    "title": "500 TL komisyon",
+    "description": "",
+    "expected": null
+  },
+  {
+    "id": "P100",
+    "title": "Sadece takas",
+    "description": "",
+    "expected": null
+  }
+]

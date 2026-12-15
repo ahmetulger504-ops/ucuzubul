@@ -1,3 +1,4 @@
+import { sourceRegion, extractForeignPrice, regionalPrice, type Region } from "@ucuzubul/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   ALL_MARKETPLACE_SOURCES,
@@ -59,6 +60,11 @@ function hydrateListingInput(input: ListingInput): Listing {
     input.priceTL !== undefined && input.priceTL !== null
       ? { priceTL: input.priceTL, confidence: 0.5, source: "title" as const }
       : extractPriceTLDetailed({ title: cleanTitle.text, description: cleanDesc.text });
+  const region = sourceRegion(input.source);
+  const foreign = region !== undefined && region !== "TR";
+  const originalPrice = foreign
+    ? extractForeignPrice(cleanTitle.text, cleanDesc.text, region)
+    : undefined;
   const defects = detectDefects(`${cleanTitle.text}\n${cleanDesc.text}`);
   const freshness = input.url
     ? evaluateFreshness({
@@ -82,8 +88,9 @@ function hydrateListingInput(input: ListingInput): Listing {
       deterministicListingId(input.source, safeUrl ?? `${cleanTitle.text}:${cleanDesc.text}`),
     source: input.source,
     title: cleanTitle.text || "(No title)",
-    priceTL: priceRes.priceTL,
-    city: input.city ?? extractCity(cleanTitle.text, cleanDesc.text),
+    priceTL: foreign ? null : priceRes.priceTL,
+    ...(originalPrice ? { originalPrice } : {}),
+    city: input.city ?? (foreign ? null : extractCity(cleanTitle.text, cleanDesc.text)),
     imageUrl: null,
     url: canonicalUrl,
     canonicalUrl,
@@ -95,8 +102,8 @@ function hydrateListingInput(input: ListingInput): Listing {
     negatedDefectTerms: defects.negatedTerms,
     defectSeverity: defects.severity,
     conditionGrade: defects.conditionGrade,
-    priceConfidence: priceRes.confidence,
-    priceSource: priceRes.source,
+    priceConfidence: foreign ? (originalPrice ? 0.55 : 0) : priceRes.confidence,
+    priceSource: foreign ? "none" : priceRes.source,
     matchScore: 1,
     matchedTokens: [],
     freshnessStatus: freshness.freshnessStatus,
@@ -172,14 +179,22 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
     {
       title: "Search Turkish Secondhand Marketplaces",
       description:
-        "Search Sahibinden, Dolap, Letgo, and Gardrops with Turkish defect filtering, price extraction, freshness checks, and cost-optimized caching.",
+        "Search supported country-specific marketplaces. Foreign prices remain in original currency; defect analysis is limited to Turkish and English.",
       inputSchema: SearchProductsInputSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async (args) => {
       try {
+        if (
+          args.minPriceTL !== undefined &&
+          args.maxPriceTL !== undefined &&
+          args.minPriceTL > args.maxPriceTL
+        ) {
+          throw new UcuzuBulError("INVALID_INPUT", "Minimum price must not exceed maximum price.");
+        }
         const res = await engine.search({
           query: args.query,
+          country: args.country,
           sources: args.sources,
           limitPerSource: args.limitPerSource,
           maxApiCalls: args.maxApiCalls,
@@ -187,6 +202,14 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
           verifyFreshness: args.verifyFreshness,
         });
 
+        if (
+          res.country !== "TR" &&
+          (args.minPriceTL !== undefined || args.maxPriceTL !== undefined || args.city)
+        )
+          throw new UcuzuBulError(
+            "INVALID_INPUT",
+            "TRY price and Turkish city filters require country TR.",
+          );
         let listings = res.results.flatMap((r) => r.listings);
         if (args.mode === "safe") {
           listings = listings.filter((l) => !l.hasDefect);
@@ -204,12 +227,14 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
 
         listings.sort(
           (a, b) =>
-            (a.priceTL ?? Number.POSITIVE_INFINITY) - (b.priceTL ?? Number.POSITIVE_INFINITY),
+            (regionalPrice(a, (res.country ?? "TR") as Region) ?? Number.POSITIVE_INFINITY) -
+            (regionalPrice(b, (res.country ?? "TR") as Region) ?? Number.POSITIVE_INFINITY),
         );
 
         const marketEstimate = estimateMarketValue(listings, { query: args.query });
         return toolSuccess({
           query: res.query,
+          country: res.country,
           status: res.status,
           mode: args.mode,
           totalCount: listings.length,
@@ -408,7 +433,7 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
         }
 
         const marketEstimate = estimateMarketValue(benchmark, {
-          query: args.query ?? target.title,
+          query: args.query ?? "",
         });
         const risk = assessListingRisk(target, marketEstimate);
         const deal = calculateDealScore(target, marketEstimate, risk);
@@ -446,7 +471,7 @@ export function createUcuzuBulMcpServer(deps?: UcuzuBulMcpDependencies): McpServ
         let marketEstimate;
         if (args.benchmarkListings && args.benchmarkListings.length > 0) {
           marketEstimate = estimateMarketValue(args.benchmarkListings.map(hydrateListingInput), {
-            query: args.query ?? target.title,
+            query: args.query ?? "",
           });
         } else if (args.query) {
           const searchRes = await engine.search({

@@ -16,6 +16,7 @@ export interface RawSearchDocument {
 export interface ProviderSearchParams {
   query: string;
   limit: number;
+  country?: string;
   signal?: AbortSignal;
 }
 

@@ -1,0 +1,602 @@
+[
+  {
+    "id": "D001",
+    "text": "Ekran kırık, dokunmatik çalışıyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D002",
+    "text": "Telefon şarj olmuyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D003",
+    "text": "Çizik yok ama arka cam çatlak.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D004",
+    "text": "Kasa çizikli, cihaz çalışıyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D005",
+    "text": "BATARYA ŞİŞMİŞ.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D006",
+    "text": "Anakart arizali.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D007",
+    "text": "Köşesinde ufak ezik var.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D008",
+    "text": "Sol hoparlör çalışmıyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D009",
+    "text": "Sıvı teması olmuş.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D010",
+    "text": "Ekranda ölü piksel var.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D011",
+    "text": "Ekran değişti, başka kusuru yok.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D012",
+    "text": "Pil şişmiş, kutusu var.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D013",
+    "text": "Tamir görmüş ancak kullanılıyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D014",
+    "text": "IMEI kayıtlı değil.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D015",
+    "text": "İcloud kilitli telefon.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D016",
+    "text": "Orijinal değil, replika ürün.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D017",
+    "text": "Sadece parça için satılık.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D018",
+    "text": "Kasa yamuk.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D019",
+    "text": "Ceketin kolu yırtık.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D020",
+    "text": "Pantolonun dikişi açık.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D021",
+    "text": "Ayakkabı lekeli.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D022",
+    "text": "Elbise rengi solmuş.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D023",
+    "text": "Kumaşta sökük mevcut.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D024",
+    "text": "Çantanın fermuarı bozuk.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D025",
+    "text": "Konsol bazen kapanıyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D026",
+    "text": "Kumanda tuşu basmıyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D027",
+    "text": "Ekran catlak, fatura mevcut.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D028",
+    "text": "Cihaz calismiyor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D029",
+    "text": "Ufak cizik mevcut.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D030",
+    "text": "Kutu temiz fakat cihaz hasarlı.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D031",
+    "text": "Hiçbir çizik yok, ekran kırık.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D032",
+    "text": "Hasar yok denmiş ama kasada göçük mevcut.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D033",
+    "text": "Çizik yok fakat çatlak var.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D034",
+    "text": "Kırığı var, çalışması normal.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D035",
+    "text": "Kılıf sağlam, telefon arızalı.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D036",
+    "text": "Screen is cracked.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D037",
+    "text": "Battery swollen, original box included.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D038",
+    "text": "No power, sold for parts.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D039",
+    "text": "Not working, good cosmetic condition.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D040",
+    "text": "Water damage, no scratches.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D041",
+    "text": "Screen replaced, works fine.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D042",
+    "text": "No cracks but a scratch on the back.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D043",
+    "text": "Keyboard faulty.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D044",
+    "text": "Dead pixel on monitor.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D045",
+    "text": "Controller stick drift.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D046",
+    "text": "Bootloop after update.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D047",
+    "text": "Jacket has a torn pocket.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D048",
+    "text": "Shoes are stained.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D049",
+    "text": "Box is intact but phone is broken.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D050",
+    "text": "Scratch-free screen but bent frame.",
+    "expected": true,
+    "reason": "Explicit defect or functional failure"
+  },
+  {
+    "id": "D051",
+    "text": "Çiziksiz ve arızasız.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D052",
+    "text": "Kırık yok, cihaz temiz.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D053",
+    "text": "Arıza bulunmuyor.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D054",
+    "text": "Hasar bulunmamaktadır.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D055",
+    "text": "Ekran değişmedi, kutulu.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D056",
+    "text": "Tamir görmemiş.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D057",
+    "text": "Leke yok, elbise temiz.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D058",
+    "text": "Yırtıksız mont.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D059",
+    "text": "Söküksüz kumaş.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D060",
+    "text": "Eksiksiz kutu içeriği.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D061",
+    "text": "Kusursuz telefon.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D062",
+    "text": "Sorunsuz çalışıyor.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D063",
+    "text": "Kırık değildir.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D064",
+    "text": "Hiçbir hasar yok.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D065",
+    "text": "Herhangi bir çatlak bulunmuyor.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D066",
+    "text": "Çizik veya leke yok.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D067",
+    "text": "Kırık, çatlak yok.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D068",
+    "text": "Çizik de yok.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D069",
+    "text": "Kasa lekesiz.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D070",
+    "text": "Arızasızdır.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D071",
+    "text": "HASARSIZ VE TEMİZ.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D072",
+    "text": "Ekran catlak degil.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D073",
+    "text": "Cizik yoktur.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D074",
+    "text": "Hiç arıza yaşanmadı.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D075",
+    "text": "Faturasız, kutusuz ancak çalışıyor.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D076",
+    "text": "Kutu yok, cihaz sağlam.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D077",
+    "text": "Ekran orijinal, hiç değişmedi.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D078",
+    "text": "Kırılmaz cam takılı.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D079",
+    "text": "Leke tutmaz kumaş.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D080",
+    "text": "Hasarsız gönderim için kutulanacak.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D081",
+    "text": "Çizik önleyici kılıf mevcut.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D082",
+    "text": "Sıfır ayarında, temiz.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D083",
+    "text": "Cihaz orijinal, IMEI kayıtlı.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D084",
+    "text": "Garantisi bitti, çalışır.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D085",
+    "text": "Kapalı kutu, açılmamış.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D086",
+    "text": "No scratches.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D087",
+    "text": "Scratch-free screen.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D088",
+    "text": "No damage or defects.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D089",
+    "text": "Never repaired.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D090",
+    "text": "Without cracks.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D091",
+    "text": "Not broken, works fine.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D092",
+    "text": "No water damage.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D093",
+    "text": "No box, fully functional.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D094",
+    "text": "Mint condition.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D095",
+    "text": "No dead pixels.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D096",
+    "text": "Defect-free unit.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D097",
+    "text": "No scratches, no dents.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D098",
+    "text": "Zero signs of damage.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D099",
+    "text": "Like new, no stains.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  },
+  {
+    "id": "D100",
+    "text": "Not a replica, genuine product.",
+    "expected": false,
+    "reason": "No disclosed defect; absence, prevention or condition statement"
+  }
+]

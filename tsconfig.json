@@ -22,7 +22,8 @@
     "noUncheckedSideEffectImports": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@ucuzubul/core": ["./packages/core/src/index.ts"]
+      "@ucuzubul/core": ["./packages/core/src/index.ts"],
+      "@ucuzubul/core/regions": ["./packages/core/src/regions.ts"]
     }
   }
 }

@@ -1,6 +1,20 @@
 import { z } from "zod";
 
-export const MarketplaceSourceSchema = z.enum(["sahibinden", "dolap", "letgo", "gardrops"]);
+export const MarketplaceSourceSchema = z.enum([
+  "sahibinden",
+  "dolap",
+  "letgo",
+  "gardrops",
+  "kleinanzeigen",
+  "leboncoin",
+  "wallapop",
+  "subito",
+  "marktplaats",
+  "ebay_uk",
+  "gumtree",
+  "ebay_us",
+  "mercari_us",
+]);
 
 export const ListingInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -13,6 +27,7 @@ export const ListingInputSchema = z.object({
 });
 
 export const SearchProductsInputSchema = {
+  country: z.enum(["TR", "DE", "FR", "ES", "IT", "NL", "GB", "US"]).optional(),
   query: z
     .string()
     .trim()
@@ -24,7 +39,9 @@ export const SearchProductsInputSchema = {
     .min(1)
     .max(4)
     .optional()
-    .describe("Target marketplaces (defaults to all: sahibinden, dolap, letgo, gardrops)"),
+    .describe(
+      "Target marketplaces for the selected country (defaults to Turkey if no sources/country specified)",
+    ),
   mode: z
     .enum(["safe", "all"])
     .default("safe")
@@ -183,7 +200,7 @@ export const TrackPriceInputSchema = {
   action: z
     .enum(["watch", "check", "list", "history", "remove"])
     .describe("Price tracker operation"),
-  idOrQuery: z.string().trim().min(2).max(120).optional().describe("Watch ID or query string"),
+  idOrQuery: z.string().trim().min(2).max(256).optional().describe("Watch ID or query string"),
   query: z
     .string()
     .trim()

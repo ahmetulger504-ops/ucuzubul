@@ -95,10 +95,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "UcuzBul — Sahibinden, Dolap, Letgo, Gardrops tek aramada" },
-      { name: "twitter:description", content: "Sahibinden, Dolap, Letgo ve Gardrops'ta aynı anda arama yap. En ucuz 2. el ilanları filtrele, kusurlu ilanları otomatik ele." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8eb507bb-5a4a-4971-af9a-96b2e5044387/id-preview-a3f80999--b7cef752-855b-4e0f-b930-9aa3692bd6c2.lovable.app-1783877539639.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8eb507bb-5a4a-4971-af9a-96b2e5044387/id-preview-a3f80999--b7cef752-855b-4e0f-b930-9aa3692bd6c2.lovable.app-1783877539639.png" },
+      {
+        name: "twitter:title",
+        content: "UcuzBul — Sahibinden, Dolap, Letgo, Gardrops tek aramada",
+      },
+      {
+        name: "twitter:description",
+        content:
+          "Sahibinden, Dolap, Letgo ve Gardrops'ta aynı anda arama yap. En ucuz 2. el ilanları filtrele, kusurlu ilanları otomatik ele.",
+      },
+      {
+        property: "og:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8eb507bb-5a4a-4971-af9a-96b2e5044387/id-preview-a3f80999--b7cef752-855b-4e0f-b930-9aa3692bd6c2.lovable.app-1783877539639.png",
+      },
+      {
+        name: "twitter:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8eb507bb-5a4a-4971-af9a-96b2e5044387/id-preview-a3f80999--b7cef752-855b-4e0f-b930-9aa3692bd6c2.lovable.app-1783877539639.png",
+      },
     ],
     links: [
       {

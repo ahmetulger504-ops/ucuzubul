@@ -41,7 +41,7 @@ export class UcuzuBulClient {
     this.baseUrl = (options?.baseUrl ?? "http://localhost:3001").replace(/\/+$/, "");
     this.apiToken = options?.apiToken;
     this.timeoutMs = options?.timeoutMs ?? 20_000;
-    this.maxRetries = options?.maxRetries ?? 2;
+    this.maxRetries = Math.min(5, Math.max(0, Math.trunc(options?.maxRetries ?? 2) || 0));
     this.fetchFn = options?.fetchFn ?? fetch;
   }
 
@@ -61,8 +61,10 @@ export class UcuzuBulClient {
       headers.authorization = `Bearer ${this.apiToken}`;
     }
 
+    // Tracker mutations are not safe to replay if a response was lost.
+    const retries = path.startsWith("/v1/tracker") && method !== "GET" ? 0 : this.maxRetries;
     let lastError: unknown;
-    for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
@@ -72,15 +74,26 @@ export class UcuzuBulClient {
           headers,
           body: body !== undefined ? JSON.stringify(body) : undefined,
           signal: controller.signal,
+          redirect: "manual",
         });
 
         const text = await res.text();
         let data: Record<string, unknown> = {};
         if (text) {
           try {
-            data = JSON.parse(text) as Record<string, unknown>;
+            const parsed: unknown = JSON.parse(text);
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+              throw new Error("Invalid response");
+            }
+            data = parsed as Record<string, unknown>;
           } catch {
-            data = { message: text };
+            if (res.ok) {
+              throw new UcuzuBulApiError("Invalid JSON response from API", {
+                status: res.status,
+                code: "INVALID_RESPONSE",
+              });
+            }
+            data = {};
           }
         }
 
@@ -94,7 +107,7 @@ export class UcuzuBulClient {
               retryable,
             },
           );
-          if (retryable && attempt < this.maxRetries) {
+          if (retryable && attempt < retries) {
             lastError = apiErr;
             await new Promise((r) => setTimeout(r, 200 * Math.pow(2, attempt)));
             continue;
@@ -108,7 +121,7 @@ export class UcuzuBulClient {
           throw err;
         }
         lastError = err;
-        if (attempt >= this.maxRetries) break;
+        if (attempt >= retries) break;
         await new Promise((r) => setTimeout(r, 200 * Math.pow(2, attempt)));
       } finally {
         clearTimeout(timer);

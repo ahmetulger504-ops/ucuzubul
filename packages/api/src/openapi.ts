@@ -3,7 +3,21 @@
  * compatible with ChatGPT Actions, Swagger UI, and code generators.
  */
 export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
-  const sourceEnum = ["sahibinden", "dolap", "letgo", "gardrops"];
+  const sourceEnum = [
+    "sahibinden",
+    "dolap",
+    "letgo",
+    "gardrops",
+    "kleinanzeigen",
+    "leboncoin",
+    "wallapop",
+    "subito",
+    "marktplaats",
+    "ebay_uk",
+    "gumtree",
+    "ebay_us",
+    "mercari_us",
+  ];
   const listingSchema = {
     type: "object",
     required: ["title"],
@@ -51,7 +65,7 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
       "/v1/search": {
         post: {
           operationId: "searchProducts",
-          summary: "Search Turkish secondhand marketplaces",
+          summary: "Search regional secondhand marketplaces",
           requestBody: {
             required: true,
             content: {
@@ -61,6 +75,11 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
                   required: ["query"],
                   properties: {
                     query: { type: "string", minLength: 2, maxLength: 120 },
+                    country: {
+                      type: "string",
+                      enum: ["TR", "DE", "FR", "ES", "IT", "NL", "GB", "US"],
+                      default: "TR",
+                    },
                     sources: { type: "array", items: { type: "string", enum: sourceEnum } },
                     mode: { type: "string", enum: ["safe", "all"], default: "safe" },
                     minPriceTL: { type: "number" },

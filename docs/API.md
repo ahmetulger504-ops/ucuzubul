@@ -13,17 +13,17 @@ npm run mcp:http
 
 ### Registered MCP Tools (9)
 
-| Tool | Purpose | Key Inputs |
-| --- | --- | --- |
-| `search_products` | Search across Sahibinden, Dolap, Letgo, Gardrops | `query`, `sources?`, `mode?` (`safe` \| `all`), `minPriceTL?`, `maxPriceTL?`, `city?`, `limitPerSource?`, `verifyFreshness?`, `useCache?` |
-| `compare_prices` | Cross-marketplace lowest/median summary & best clean deal | `query`, `sources?`, `limitPerSource?`, `useCache?` |
-| `analyze_listing` | Deep analysis of allowlisted URL or text | `url?`, `source?`, `title?`, `description?`, `priceTL?`, `query?`, `verifyAvailability?`, `compareToMarket?` |
-| `detect_defects` | Negation-aware Turkish defect & condition classifier | `text` |
-| `estimate_market_value` | IQR-outlier-filtered TRY valuation (median, p25/p75, confidence) | `query`, `sources?`, `listings?`, `includeDefective?`, `limitPerSource?` |
-| `calculate_deal_score` | 0–100 deal score & tier against market median | `listing`, `query?`, `benchmarkListings?`, `sources?` |
-| `assess_listing_risk` | Fraud, anomaly, defect, off-platform payment & injection risk | `listing`, `query?`, `benchmarkListings?` |
-| `find_alternatives` | Ranked clean, low-risk alternative listings | `query`, `sources?`, `excludeSources?`, `targetUrl?`, `maxPriceTL?`, `preferredCity?`, `limit?`, `listings?` |
-| `track_price` | Price watchlists & snapshot history with target alerts | `action` (`watch` \| `check` \| `list` \| `history` \| `remove`), `idOrQuery?`, `query?`, `targetPriceTL?`, `city?` |
+| Tool                    | Purpose                                                          | Key Inputs                                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_products`       | Search across Sahibinden, Dolap, Letgo, Gardrops                 | `query`, `sources?`, `mode?` (`safe` \| `all`), `minPriceTL?`, `maxPriceTL?`, `city?`, `limitPerSource?`, `verifyFreshness?`, `useCache?` |
+| `compare_prices`        | Cross-marketplace lowest/median summary & best clean deal        | `query`, `sources?`, `limitPerSource?`, `useCache?`                                                                                       |
+| `analyze_listing`       | Deep analysis of allowlisted URL or text                         | `url?`, `source?`, `title?`, `description?`, `priceTL?`, `query?`, `verifyAvailability?`, `compareToMarket?`                              |
+| `detect_defects`        | Negation-aware Turkish defect & condition classifier             | `text`                                                                                                                                    |
+| `estimate_market_value` | IQR-outlier-filtered TRY valuation (median, p25/p75, confidence) | `query`, `sources?`, `listings?`, `includeDefective?`, `limitPerSource?`                                                                  |
+| `calculate_deal_score`  | 0–100 deal score & tier against market median                    | `listing`, `query?`, `benchmarkListings?`, `sources?`                                                                                     |
+| `assess_listing_risk`   | Fraud, anomaly, defect, off-platform payment & injection risk    | `listing`, `query?`, `benchmarkListings?`                                                                                                 |
+| `find_alternatives`     | Ranked clean, low-risk alternative listings                      | `query`, `sources?`, `excludeSources?`, `targetUrl?`, `maxPriceTL?`, `preferredCity?`, `limit?`, `listings?`                              |
+| `track_price`           | Price watchlists & snapshot history with target alerts           | `action` (`watch` \| `check` \| `list` \| `history` \| `remove`), `idOrQuery?`, `query?`, `targetPriceTL?`, `city?`                       |
 
 ### MCP Resources & Prompts
 

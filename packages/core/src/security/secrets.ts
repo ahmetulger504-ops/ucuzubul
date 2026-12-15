@@ -1,6 +1,11 @@
 import { UcuzuBulError, type UcuzuBulErrorCode } from "../types.js";
 
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
+  // Structured logs often contain quoted JSON keys and values, including spaces.
+  [
+    /("(?:api[_-]?key|token|secret|password|authorization)"\s*:\s*)"(?:\\.|[^"\\])*"/gi,
+    '$1"[REDACTED]"',
+  ],
   [/\bfc-[a-zA-Z0-9_-]{8,}\b/g, "[REDACTED_FIRECRAWL_KEY]"],
   [/\bsk-[a-zA-Z0-9_-]{8,}\b/g, "[REDACTED_KEY]"],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED_TOKEN]"],

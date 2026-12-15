@@ -1,4 +1,7 @@
 import type { MarketplaceSearchEngine } from "../engine/search-engine.js";
+import { isComparableListing } from "../intelligence/eligibility.js";
+import { assessListingRisk } from "../intelligence/risk-assessment.js";
+import { foldTurkish, trLower } from "../text/turkish.js";
 import { estimateMarketValue } from "../intelligence/market-value.js";
 import { ALL_MARKETPLACE_SOURCES, UcuzuBulError, type MarketplaceSource } from "../types.js";
 
@@ -9,6 +12,8 @@ export interface PriceSnapshot {
   cleanSampleSize: number;
   bestUrl: string | null;
   bestSource: MarketplaceSource | null;
+  /** Historical snapshots from old versions may not have provenance. */
+  provider?: string;
 }
 
 export interface WatchedItem {
@@ -120,7 +125,7 @@ export class PriceTracker {
     for (const char of `${query.trim().toLocaleLowerCase("tr-TR")}\0${(city ?? "").trim().toLocaleLowerCase("tr-TR")}`) {
       hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
     }
-    return `${base || "watch"}-${hash.toString(16).padStart(8, "0")}`;
+    return `${base.slice(0, 100) || "watch"}-${hash.toString(16).padStart(8, "0")}`;
   }
 
   async watch(input: {
@@ -131,14 +136,27 @@ export class PriceTracker {
   }): Promise<WatchedItem> {
     return this.serialize(async () => {
       const query = input.query.trim();
-      if (query.length < 2) {
-        throw new UcuzuBulError("INVALID_INPUT", "Watch query must be at least 2 characters.");
+      if (query.length < 2 || query.length > 120) {
+        throw new UcuzuBulError("INVALID_INPUT", "Watch query must be 2–120 characters.");
+      }
+      if (
+        input.targetPriceTL != null &&
+        (!Number.isFinite(input.targetPriceTL) ||
+          input.targetPriceTL <= 0 ||
+          input.targetPriceTL > 500_000_000)
+      ) {
+        throw new UcuzuBulError("INVALID_INPUT", "Invalid target price.");
+      }
+      if (input.sources?.some((source) => !ALL_MARKETPLACE_SOURCES.slice(0, 4).includes(source))) {
+        throw new UcuzuBulError("INVALID_INPUT", "Unknown marketplace source.");
       }
 
       const items = await this.store.loadAll();
       const id = this.slugId(query, input.city);
       const now = new Date().toISOString();
-      const sources = input.sources?.length ? input.sources : [...ALL_MARKETPLACE_SOURCES];
+      const sources = input.sources?.length
+        ? [...new Set(input.sources)]
+        : (["sahibinden", "dolap", "letgo", "gardrops"] as MarketplaceSource[]);
 
       const idx = items.findIndex(
         (item) =>
@@ -150,8 +168,9 @@ export class PriceTracker {
       if (idx >= 0) {
         items[idx] = {
           ...items[idx],
-          sources,
-          targetPriceTL: input.targetPriceTL ?? items[idx].targetPriceTL,
+          sources: input.sources?.length ? sources : items[idx].sources,
+          targetPriceTL:
+            input.targetPriceTL === undefined ? items[idx].targetPriceTL : input.targetPriceTL,
           updatedAt: now,
         };
         await this.store.saveAll(items);
@@ -168,6 +187,8 @@ export class PriceTracker {
         updatedAt: now,
         snapshots: [],
       };
+      if (items.length >= 500)
+        throw new UcuzuBulError("RATE_LIMITED", "Watchlist capacity reached.");
       items.push(created);
       await this.store.saveAll(items);
       return created;
@@ -178,42 +199,35 @@ export class PriceTracker {
     return this.store.loadAll();
   }
 
-  async history(idOrQuery: string): Promise<WatchedItem> {
-    const items = await this.store.loadAll();
-    const found = items.find(
-      (item) => item.id === idOrQuery || item.query.toLowerCase() === idOrQuery.toLowerCase(),
-    );
-    if (!found) {
-      throw new UcuzuBulError("NOT_FOUND", `Watched item not found: ${idOrQuery}`);
+  private resolveWatch(items: WatchedItem[], idOrQuery: string): WatchedItem {
+    const exact = items.find((item) => item.id === idOrQuery);
+    if (exact) return exact;
+    const matches = items.filter((item) => trLower(item.query) === trLower(idOrQuery.trim()));
+    if (matches.length > 1) {
+      throw new UcuzuBulError("INVALID_INPUT", "Multiple watches match; use the watch ID.");
     }
-    return found;
+    if (!matches.length) throw new UcuzuBulError("NOT_FOUND", "Watched item not found.");
+    return matches[0];
+  }
+
+  async history(idOrQuery: string): Promise<WatchedItem> {
+    return this.resolveWatch(await this.store.loadAll(), idOrQuery);
   }
 
   async remove(idOrQuery: string): Promise<{ removed: boolean; id: string }> {
     return this.serialize(async () => {
       const items = await this.store.loadAll();
-      const next = items.filter(
-        (item) => item.id !== idOrQuery && item.query.toLowerCase() !== idOrQuery.toLowerCase(),
-      );
-      if (next.length === items.length) {
-        throw new UcuzuBulError("NOT_FOUND", `Watched item not found: ${idOrQuery}`);
-      }
-      await this.store.saveAll(next);
-      return { removed: true, id: idOrQuery };
+      const watch = this.resolveWatch(items, idOrQuery);
+      await this.store.saveAll(items.filter((item) => item.id !== watch.id));
+      return { removed: true, id: watch.id };
     });
   }
 
   async check(idOrQuery: string, engine: MarketplaceSearchEngine): Promise<TrackPriceCheckResult> {
     return this.serialize(async () => {
       const items = await this.store.loadAll();
-      const idx = items.findIndex(
-        (item) => item.id === idOrQuery || item.query.toLowerCase() === idOrQuery.toLowerCase(),
-      );
-      if (idx < 0) {
-        throw new UcuzuBulError("NOT_FOUND", `Watched item not found: ${idOrQuery}`);
-      }
-
-      const watch = items[idx];
+      const watch = this.resolveWatch(items, idOrQuery);
+      const idx = items.findIndex((item) => item.id === watch.id);
       const searchRes = await engine.search({
         query: watch.query,
         sources: watch.sources,
@@ -229,17 +243,19 @@ export class PriceTracker {
       }
       let listings = searchRes.results.flatMap((r) => r.listings);
       if (watch.city) {
-        const cityLower = watch.city.toLowerCase();
-        listings = listings.filter((l) => (l.city ?? "").toLowerCase().includes(cityLower));
+        const cityLower = foldTurkish(watch.city);
+        listings = listings.filter((l) => foldTurkish(l.city ?? "").includes(cityLower));
       }
 
+      const market = estimateMarketValue(listings, { query: watch.query });
       const cleanPriced = listings
         .filter(
-          (l) => l.priceTL !== null && !l.hasDefect && l.availabilityStatus !== "sold_or_inactive",
+          (l) =>
+            isComparableListing(l, watch.query) &&
+            assessListingRisk(l, market).riskLevel !== "critical",
         )
         .sort((a, b) => (a.priceTL as number) - (b.priceTL as number));
 
-      const market = estimateMarketValue(listings, { query: watch.query });
       const best = cleanPriced[0] ?? null;
       const prev = watch.snapshots[watch.snapshots.length - 1] ?? null;
 
@@ -250,6 +266,7 @@ export class PriceTracker {
         cleanSampleSize: market.sampleSize,
         bestUrl: best?.canonicalUrl ?? null,
         bestSource: best?.source ?? null,
+        provider: searchRes.telemetry?.provider ?? engine.getProviderName(),
       };
 
       const priceDeltaTL =

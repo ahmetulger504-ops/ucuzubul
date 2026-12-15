@@ -1,4 +1,17 @@
-export type MarketplaceSource = "sahibinden" | "dolap" | "letgo" | "gardrops";
+export type MarketplaceSource =
+  | "sahibinden"
+  | "dolap"
+  | "letgo"
+  | "gardrops"
+  | "kleinanzeigen"
+  | "leboncoin"
+  | "wallapop"
+  | "subito"
+  | "marktplaats"
+  | "ebay_uk"
+  | "gumtree"
+  | "ebay_us"
+  | "mercari_us";
 
 export interface ListingInput {
   id?: string;
@@ -12,6 +25,7 @@ export interface ListingInput {
 
 export interface SearchProductsRequest {
   query: string;
+  country?: "TR" | "DE" | "FR" | "ES" | "IT" | "NL" | "GB" | "US";
   sources?: MarketplaceSource[];
   mode?: "safe" | "all";
   minPriceTL?: number;

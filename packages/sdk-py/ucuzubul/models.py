@@ -3,7 +3,7 @@
 from dataclasses import dataclass, asdict
 from typing import Any, Literal
 
-MarketplaceSource = Literal["sahibinden", "dolap", "letgo", "gardrops"]
+MarketplaceSource = Literal["sahibinden", "dolap", "letgo", "gardrops", "kleinanzeigen", "leboncoin", "wallapop", "subito", "marktplaats", "ebay_uk", "gumtree", "ebay_us", "mercari_us"]
 
 
 @dataclass

@@ -352,6 +352,16 @@ describe("v0.3 REST API Reliability: malformed input, timeouts, secret redaction
     );
     expect(hugeRes.status).toBe(413);
 
+    // Reject inverted price bounds before making upstream calls.
+    const reversedRange = await handler(
+      new Request("http://127.0.0.1/v1/search", {
+        method: "POST",
+        headers: { authorization: "Bearer api-token-123", "content-type": "application/json" },
+        body: JSON.stringify({ query: "iPhone 13", minPriceTL: 30000, maxPriceTL: 10000 }),
+      }),
+    );
+    expect(reversedRange.status).toBe(400);
+
     // 3. Secret redaction on upstream failure (use maxApiCalls: 1 so breaker doesn't trip prematurely)
     const failSearchRes = await handler(
       new Request("http://127.0.0.1/v1/search", {
