@@ -1,0 +1,38 @@
+name: Authorized Pricelists live audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/authorized-pricelists-live-audit"]
+    paths: [".github/workflows/pricelists-live-audit.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: authorized-pricelists-live-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Read the five authorized queries once from the public Pricelists API
+        id: source
+        continue-on-error: true
+        run: node scripts/audit-pricelists-electronics.mjs > "$RUNNER_TEMP/pricelists-observed.json"
+      - name: Exercise all five observations through real isolated SearXNG and Firecrawl
+        if: always()
+        run: |
+          test -s "$RUNNER_TEMP/pricelists-observed.json"
+          bash scripts/run-pricelists-engine-audit.sh "$RUNNER_TEMP/pricelists-observed.json"
+      - name: Mark source transport/schema failures
+        if: always() && steps.source.outcome != 'success'
+        run: exit 1
