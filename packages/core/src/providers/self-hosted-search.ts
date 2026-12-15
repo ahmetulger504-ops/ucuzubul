@@ -66,7 +66,23 @@ function approvedDomains(values: readonly string[]): ReadonlySet<string> {
   return domains;
 }
 
-async function boundedJson(response: Response): Promise<unknown> {
+async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  let onAbort: () => void = () => {};
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(signal.reason);
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+async function boundedJson(response: Response, signal: AbortSignal): Promise<unknown> {
   if (!response.body) throw unavailable("Local search returned no body.");
   if (Number(response.headers.get("content-length")) > MAX_BYTES) {
     void response.body.cancel().catch(() => {});
@@ -82,7 +98,7 @@ async function boundedJson(response: Response): Promise<unknown> {
   let text = "";
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await abortable(reader.read(), signal);
       if (done) break;
       bytes += value.byteLength;
       if (bytes > MAX_BYTES) throw unavailable("Local search response exceeded the size limit.");
@@ -154,11 +170,16 @@ abstract class PrivateSearchProvider implements SearchProvider {
     ) {
       throw invalid("Local search requires a product query on one approved marketplace.");
     }
-    const deadline = AbortSignal.timeout(this.timeoutMs);
-    const signal = params.signal ? AbortSignal.any([params.signal, deadline]) : deadline;
     const [url, init] = this.request(query, domain, limit, params.country);
+    const abort = new AbortController();
+    const deadline = abort.signal;
+    const timer = setTimeout(
+      () => abort.abort(new DOMException("Search deadline exceeded.", "TimeoutError")),
+      this.timeoutMs,
+    );
+    const signal = params.signal ? AbortSignal.any([params.signal, deadline]) : deadline;
     try {
-      const response = await fetch(url, { ...init, redirect: "error", signal });
+      const response = await abortable(fetch(url, { ...init, redirect: "error", signal }), signal);
       if (!response.ok) {
         void response.body?.cancel().catch(() => {});
         if (response.status === 429)
@@ -167,7 +188,7 @@ abstract class PrivateSearchProvider implements SearchProvider {
           });
         throw unavailable("Local search returned an HTTP error.", response.status >= 500);
       }
-      const rows = this.items(await boundedJson(response));
+      const rows = this.items(await boundedJson(response, signal));
       if (!Array.isArray(rows)) throw unavailable("Local search returned an unexpected response.");
       const docs: RawSearchDocument[] = [];
       const seen = new Set<string>();
@@ -191,7 +212,14 @@ abstract class PrivateSearchProvider implements SearchProvider {
         throw new UcuzuBulError("TIMEOUT", "Local search timed out or was canceled.", {
           retryable: deadline.aborted && !params.signal?.aborted,
         });
-      throw unavailable("Local search failed or returned invalid JSON.");
+      const cause =
+        error instanceof Error ? (error.cause as { code?: string } | undefined)?.code : undefined;
+      const connectionFailure =
+        cause !== undefined &&
+        ["ECONNREFUSED", "ECONNRESET", "ENETUNREACH", "EHOSTUNREACH"].includes(cause);
+      throw unavailable("Local search failed or returned invalid JSON.", connectionFailure);
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

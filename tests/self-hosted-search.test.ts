@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import { describe, expect, it } from "vitest";
 import {
   SearXngSearchProvider,
@@ -13,6 +14,11 @@ async function fixture(
   run: (endpoint: string) => Promise<void>,
 ) {
   const server = createServer(serve);
+  const sockets = new Set<Socket>();
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -22,8 +28,10 @@ async function fixture(
     if (!addr || typeof addr === "string") throw new Error("Missing fixture port");
     await run("http://127.0.0.1:" + addr.port);
   } finally {
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    for (const socket of sockets) socket.destroy();
+    await closed;
   }
 }
 
@@ -177,7 +185,9 @@ describe("operator-managed search providers", () => {
           allowedDomains: domains,
           timeoutMs: 100,
         });
+        const start = Date.now();
         await expect(provider.search(search)).rejects.toMatchObject({ code: "TIMEOUT" });
+        expect(Date.now() - start).toBeLessThan(3000);
       },
     );
   });

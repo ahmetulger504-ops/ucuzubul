@@ -56,3 +56,8 @@ korundu. Çalışma ağacında API anahtarı, abonelik veya üretim yayını yok
   kesin ilan değerlendirmesi garantisi yok.
 
 Kurulum ve API ayrıntıları: [Anahtarsız arama yapılandırması](KEYLESS-SEARCH.md).
+
+İlk uzak koşu, Linux'ta yarıda kalan HTTP yanıtını okuma testinde zaman
+aşımı yakaladı. Sağlayıcı çağrısına ve gövde okumasına açık iptal sınırı eklendi;
+test sunucusu açık soketlerini de temizliyor. Windows'taki 14 odaklı test ve
+TypeScript geçti; ayrı GitHub koşusu Linux ve Docker doğrulamasını yeniden yapar.
