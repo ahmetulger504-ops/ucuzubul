@@ -34,3 +34,4 @@ export * from "./providers/self-hosted-search.js";
 export * from "./providers/open-prices.js";
 export * from "./providers/product-jsonld.js";
 export * from "./intelligence/listing-local-ai.js";
+export * from "./providers/fr-fuel.js";

@@ -58,6 +58,35 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
     },
     paths: {
       ...commercePaths,
+      "/v1/products/fuel-prices": {
+        post: {
+          operationId: "getFrenchPostedFuelPrices",
+          summary:
+            "Retrieve French government station-reported fuel prices; not a stock or checkout check",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["postcode", "fuel"],
+                  properties: {
+                    postcode: { type: "string", pattern: "^[0-9]{5}$" },
+                    fuel: {
+                      type: "string",
+                      enum: ["gazole", "sp95", "sp98", "e10", "e85", "gplc"],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Published prices in EUR per litre" },
+            "503": { description: "Official provider unavailable" },
+          },
+        },
+      },
       "/v1/products/observed-prices": {
         post: {
           operationId: "getObservedGroceryPrices",

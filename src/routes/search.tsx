@@ -1,3 +1,4 @@
+import { lookupFranceFuel } from "@/lib/fr-fuel.functions";
 import { lookupOpenPrices } from "@/lib/open-prices.functions";
 import { translateListing } from "@/lib/listing-translation.functions";
 import { LanguagePicker, useUiLanguage } from "@/lib/i18n";
@@ -532,6 +533,7 @@ function SearchPage() {
           {/^(?:[0-9]{8}|[0-9]{12,14})$/.test(query) && (
             <BarcodeObservations key={country + ":" + query} barcode={query} country={country} />
           )}
+          {country === "FR" && <FranceFuelPanel />}
           {!query && (
             <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
               {t("Aramaya başlamak için üstteki kutucuğa ürün adı yaz.")}
@@ -679,6 +681,200 @@ function providerLabel(provider: string | undefined, pick: (tr: string, en: stri
     default:
       return pick("Belirtilmedi", "Not reported");
   }
+}
+
+const FR_FUELS = ["gazole", "sp95", "sp98", "e10", "e85", "gplc"] as const;
+type FranceFuel = (typeof FR_FUELS)[number];
+
+type FranceFuelResult = NonNullable<Awaited<ReturnType<typeof lookupFranceFuel>>>;
+
+function FranceFuelResults({
+  data,
+  locale,
+  pick,
+}: {
+  data: FranceFuelResult;
+  locale: string;
+  pick: (tr: string, en: string) => string;
+}) {
+  const dateTime = (value: string) => {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime())
+      ? new Intl.DateTimeFormat(locale, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Europe/Paris",
+          timeZoneName: "short",
+        }).format(date)
+      : pick("Belirtilmedi", "Not reported");
+  };
+  const eur = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  });
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        {pick("Sorgulama zamanı:", "Lookup time:")}{" "}
+        <time dateTime={data.retrievedAt}>{dateTime(data.retrievedAt)}</time>
+      </p>
+      {data.prices.length === 0 ? (
+        <p>
+          {pick(
+            "Bu posta kodunda bu yakıt için yayımlanmış fiyat bulunamadı.",
+            "No published price was found for this fuel in this postcode.",
+          )}
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {data.prices.map((station) => {
+            const age = Date.parse(data.retrievedAt) - Date.parse(station.updatedAt);
+            const freshness =
+              !Number.isFinite(age) || age < 0
+                ? pick("Güncellik bilinmiyor", "Freshness unknown")
+                : age >= 7 * 86400_000
+                  ? pick("7 gün veya daha eski bildirim", "Report is 7 days old or older")
+                  : pick("Son 7 gün içinde bildirildi", "Reported within the last 7 days");
+            return (
+              <li key={station.id} className="rounded border border-border px-3 py-2">
+                <p className="font-semibold">{eur.format(station.amount)} / L</p>
+                <p>
+                  {station.address} · {station.city}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {pick("Kaynakta fiyat değişim zamanı:", "Price changed at source:")}{" "}
+                  <time dateTime={station.updatedAt}>{dateTime(station.updatedAt)}</time>
+                </p>
+                <p className="text-xs text-muted-foreground">{freshness}</p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FranceFuelPanel() {
+  const { pick, locale } = useUiLanguage();
+  const lookup = useServerFn(lookupFranceFuel);
+  const [postcode, setPostcode] = useState("");
+  const [fuel, setFuel] = useState<FranceFuel>("gazole");
+  const [submitted, setSubmitted] = useState<{ postcode: string; fuel: FranceFuel } | null>(null);
+  const result = useQuery({
+    queryKey: ["france-official-fuel", submitted?.postcode, submitted?.fuel],
+    queryFn: () => (submitted ? lookup({ data: submitted }) : null),
+    enabled: submitted !== null,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    staleTime: 120_000,
+  });
+  const fuels: Record<FranceFuel, string> = {
+    gazole: pick("Motorin (Gazole)", "Diesel (Gazole)"),
+    sp95: "SP95",
+    sp98: "SP98",
+    e10: "E10",
+    e85: "E85",
+    gplc: pick("LPG (GPLc)", "LPG (GPLc)"),
+  };
+  return (
+    <aside
+      className="rounded-xl border border-border bg-card p-4 text-sm"
+      aria-label={pick("Fransa resmi akaryakıt fiyatları", "Official French fuel prices")}
+    >
+      <h2 className="font-semibold">
+        {pick("Fransa resmi akaryakıt fiyatları", "Official French fuel prices")}
+      </h2>
+      <p className="mt-1 text-muted-foreground">
+        {pick(
+          "Bildirilen litre fiyatlarıdır. İstasyondaki güncel stok veya ödeme fiyatı doğrulanmaz.",
+          "Station-reported price per litre. Current stock and checkout price are not verified.",
+        )}
+      </p>
+      <form
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (/^[0-9]{5}$/.test(postcode) && !result.isFetching) {
+            if (submitted?.postcode === postcode && submitted.fuel === fuel) void result.refetch();
+            else setSubmitted({ postcode, fuel });
+          }
+        }}
+      >
+        <label className="min-w-0 text-xs">
+          <span className="block">{pick("Posta kodu", "Postcode")}</span>
+          <input
+            className="mt-1 w-28 rounded-md border bg-background px-2 py-1 text-sm"
+            value={postcode}
+            onChange={(event) => setPostcode(event.target.value.replace(/[^0-9]/g, "").slice(0, 5))}
+            inputMode="numeric"
+            autoComplete="postal-code"
+            maxLength={5}
+            placeholder="75001"
+            required
+            pattern="[0-9]{5}"
+          />
+        </label>
+        <label className="min-w-0 text-xs">
+          <span className="block">{pick("Yakıt", "Fuel")}</span>
+          <select
+            className="mt-1 max-w-full rounded-md border bg-background px-2 py-1 text-sm"
+            value={fuel}
+            onChange={(event) => setFuel(event.target.value as FranceFuel)}
+          >
+            {FR_FUELS.map((option) => (
+              <option key={option} value={option}>
+                {fuels[option]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="rounded-md border px-3 py-1 disabled:opacity-50"
+          type="submit"
+          disabled={!/^[0-9]{5}$/.test(postcode) || result.isFetching}
+        >
+          {pick("Fiyatları ara", "Look up prices")}
+        </button>
+      </form>
+      {submitted && (
+        <div role="status" className="mt-3 space-y-1">
+          <p className="font-medium">
+            {submitted.postcode} · {fuels[submitted.fuel]}
+          </p>
+          {result.isFetching ? (
+            <p>{pick("Resmi kaynak aranıyor…", "Looking up the official source…")}</p>
+          ) : !result.data ? (
+            <p>
+              {pick(
+                "Resmi fiyat kaynağına şu anda ulaşılamadı.",
+                "The official price source is currently unavailable.",
+              )}
+            </p>
+          ) : (
+            <FranceFuelResults data={result.data} locale={locale} pick={pick} />
+          )}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        {pick("Kaynak:", "Source:")}{" "}
+        <a
+          href="https://www.prix-carburants.gouv.fr/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+        >
+          {pick("Fransa devletinin akaryakıt fiyatları", "French government fuel prices")}
+        </a>
+      </p>
+    </aside>
+  );
 }
 
 function BarcodeObservations({ barcode, country }: { barcode: string; country: Region }) {

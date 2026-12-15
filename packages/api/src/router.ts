@@ -1,7 +1,12 @@
 import { compareNewAndUsed, discoverMarketplaces, estimateLandedCost } from "@ucuzubul/core";
 import { ConditionCompareSchema, DiscoverySchema, LandedCostSchema } from "./commerce-schema.js";
 import { sourceRegion, extractForeignPrice, regionalPrice, type Region } from "@ucuzubul/core";
-import { OpenPricesProvider, parseProductJsonLd, analyzeListingLocally } from "@ucuzubul/core";
+import {
+  OpenPricesProvider,
+  parseProductJsonLd,
+  analyzeListingLocally,
+  FrenchFuelProvider,
+} from "@ucuzubul/core";
 import { timingSafeEqual } from "node:crypto";
 import {
   MarketplaceSearchEngine,
@@ -217,6 +222,7 @@ function tokensEqual(a: string, b: string): boolean {
 
 export interface ApiHandlerOptions {
   openPrices?: Pick<OpenPricesProvider, "lookup">;
+  frFuel?: Pick<FrenchFuelProvider, "lookup">;
   engine?: MarketplaceSearchEngine;
   tracker?: PriceTracker;
   provider?: SearchProvider;
@@ -238,6 +244,7 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
     new MarketplaceSearchEngine(options?.provider ? { provider: options.provider } : undefined);
   const tracker = options?.tracker ?? new PriceTracker();
   const openPrices = options?.openPrices ?? new OpenPricesProvider();
+  const frFuel = options?.frFuel ?? new FrenchFuelProvider();
   const apiToken = options?.apiToken ?? process.env.UCUZUBUL_API_TOKEN;
   const corsOrigin = options?.corsOrigin ?? process.env.UCUZUBUL_CORS_ORIGIN ?? "";
   const rateLimiter = new TokenBucketRateLimiter({
@@ -348,6 +355,32 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         }
       }
 
+      if (path === "/v1/products/fuel-prices" && req.method === "POST") {
+        const body = await parseBody(
+          req,
+          z.object({
+            postcode: z
+              .string()
+              .trim()
+              .regex(/^\d{5}$/),
+            fuel: z.enum(["gazole", "sp95", "sp98", "e10", "e85", "gplc"]),
+          }),
+        );
+        try {
+          return json(200, {
+            ...(await frFuel.lookup(body.postcode, body.fuel)),
+            inventoryVerified: false,
+          });
+        } catch (error) {
+          if (error instanceof RangeError)
+            throw new UcuzuBulError("INVALID_INPUT", "Invalid French postcode or fuel.");
+          return json(503, {
+            status: "unavailable",
+            provider: "fr-government-fuel",
+            inventoryVerified: false,
+          });
+        }
+      }
       if (path === "/v1/products/observed-prices" && req.method === "POST") {
         const body = await parseBody(
           req,
@@ -401,7 +434,22 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
       }
       if (path === "/v1/commerce/marketplaces" && req.method === "POST") {
         const body = await parseBody(req, DiscoverySchema);
-        return json(200, { country: body.country, candidates: discoverMarketplaces(body.country) });
+        return json(200, {
+          country: body.country,
+          candidates: discoverMarketplaces(body.country),
+          publicPriceFeeds:
+            body.country === "FR"
+              ? [
+                  {
+                    provider: "fr-government-fuel",
+                    sector: "fuel",
+                    requiresProviderApiKey: false,
+                    endpoint: "/v1/products/fuel-prices",
+                    inventoryVerified: false,
+                  },
+                ]
+              : [],
+        });
       }
       if (path === "/v1/commerce/landed-cost" && req.method === "POST") {
         const body = await parseBody(req, LandedCostSchema);
