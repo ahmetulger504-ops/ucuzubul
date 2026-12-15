@@ -1,12 +1,50 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { JsonFileTrackerStore, PriceTracker } from "@ucuzubul/core";
+import { ApprovedCatalogRefresher, JsonFileTrackerStore, PriceTracker } from "@ucuzubul/core";
+import { z } from "zod";
+import { createProductFeedStore } from "./product-feed.js";
 import { createUcuzuBulApiHandler, type ApiHandlerOptions } from "./router.js";
 
 export interface StartApiServerOptions extends ApiHandlerOptions {
   port?: number;
   host?: string;
+}
+
+const RemoteRefreshConfig = z
+  .object({
+    allowedUrls: z.array(z.string().max(1024)).min(1).max(12),
+    feeds: z
+      .array(
+        z
+          .object({
+            id: z.string().regex(/^remote-[a-z0-9][a-z0-9_-]{0,52}$/),
+            url: z.string().max(1024),
+            format: z.enum(["csv", "xml", "rss", "json"]),
+            listingHosts: z.array(z.string().max(253)).min(1).max(20).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(12),
+    intervalMs: z
+      .number()
+      .int()
+      .min(15 * 60_000)
+      .max(7 * 24 * 60 * 60_000),
+    runOnStart: z.boolean().optional(),
+  })
+  .strict();
+
+function readRemoteRefreshConfig() {
+  if (process.env.UCUZUBUL_PRODUCT_FEED_REFRESH_ENABLED !== "1") return;
+  const raw = process.env.UCUZUBUL_PRODUCT_FEED_REFRESH_CONFIG ?? "";
+  try {
+    if (raw.length > 24_576) throw new Error();
+    return RemoteRefreshConfig.parse(JSON.parse(raw));
+  } catch {
+    throw new Error("Invalid operator product feed refresh configuration.");
+  }
 }
 
 /**
@@ -19,8 +57,37 @@ export async function startUcuzuBulApiServer(options?: StartApiServerOptions) {
   if (!["127.0.0.1", "::1", "localhost"].includes(host) && !token?.trim()) {
     throw new Error("UCUZUBUL_API_TOKEN is required for non-loopback binding.");
   }
+  const remote = readRemoteRefreshConfig();
+  if (remote && !token?.trim()) {
+    throw new Error("UCUZUBUL_API_TOKEN is required for scheduled product feed refresh.");
+  }
+  if (remote && options?.productFeedStore) {
+    throw new Error("Scheduled refresh requires the operator-configured product feed store.");
+  }
+  const productFeedStore =
+    options?.productFeedStore ??
+    createProductFeedStore(
+      options?.productFeedFile ?? process.env.UCUZUBUL_PRODUCT_FEED_FILE,
+      remote
+        ? new Map(
+            remote.feeds.map((feed) => [
+              feed.id,
+              { url: feed.url, listingHosts: feed.listingHosts },
+            ]),
+          )
+        : undefined,
+    );
+  const refresher = remote
+    ? new ApprovedCatalogRefresher({
+        allowedUrls: remote.allowedUrls,
+        feeds: remote.feeds,
+        schedule: { intervalMs: remote.intervalMs, runOnStart: remote.runOnStart },
+        writeSnapshot: (snapshot, signal) => productFeedStore.replaceRemote(snapshot, signal),
+      })
+    : undefined;
   const handler = createUcuzuBulApiHandler({
     ...options,
+    productFeedStore,
     tracker:
       options?.tracker ??
       new PriceTracker(
@@ -95,6 +162,10 @@ export async function startUcuzuBulApiServer(options?: StartApiServerOptions) {
     server.once("error", reject);
     server.listen(port, host, resolve);
   });
+  if (refresher) {
+    server.once("close", () => refresher.stop());
+    refresher.start();
+  }
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   console.error(`[ucuzubul-api] Listening on http://${host}:${actualPort}`);

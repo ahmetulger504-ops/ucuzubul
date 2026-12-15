@@ -92,3 +92,21 @@ it("matches foreign uppercase aliases and preserves model discrimination", () =>
     evaluateProductMatch("RTX 4070 ekran kartı", "RTX 4060 GRAFIKKARTE", "").variantMismatch,
   ).toBe(true);
 });
+
+it("keeps model codes and exact numeric claims or returns no translation", async () => {
+  const row = { title: "Sony WH1000XM5", description: "120,50 EUR; Ladegerät nicht enthalten" };
+  const run = (title: string, description: string) =>
+    translateListingLocally(row, "en", {
+      model: "gemma4:12b",
+      fetcher: async (url) =>
+        String(url).endsWith("/api/tags")
+          ? Response.json({
+              models: [{ name: "gemma4:12b", digest: "a".repeat(64), details: { format: "gguf" } }],
+            })
+          : Response.json({ message: { content: JSON.stringify({ title, description }) } }),
+    });
+  expect(await run("Sony WH1000XM5", "120,50 EUR; charger not included")).not.toBeNull();
+  expect(await run("Sony WH1000XM4", "120,50 EUR; charger not included")).toBeNull();
+  expect(await run("Sony WH1000XM5", "120,50 EUR; 2 years warranty")).toBeNull();
+  expect(await run("Sony WH1000XM5", "12,050 EUR; charger not included")).toBeNull();
+});

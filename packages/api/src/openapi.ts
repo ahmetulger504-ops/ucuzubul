@@ -117,6 +117,31 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3001") {
           },
         },
       },
+      "/v1/product-feeds/forget": {
+        post: {
+          operationId: "forgetAuthorizedProductFeed",
+          summary: "Remove a manually imported source, including its saved local records",
+          security: [{ bearerAuth: [], feedImportAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["source"],
+                  properties: { source: { type: "string", maxLength: 60 } },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Number of records deleted" },
+            "401": { description: "API authorization required" },
+            "403": { description: "Separate import credential required" },
+          },
+        },
+      },
+
       "/v1/product-feeds/search": {
         get: {
           operationId: "searchAuthorizedProductFeeds",

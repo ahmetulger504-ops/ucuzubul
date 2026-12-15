@@ -1,4 +1,10 @@
 import {
+  forgetLocalProductFeed,
+  ingestLocalProductFeed,
+  rememberLocalProductFeed,
+  restoreLocalProductFeed,
+} from "@/lib/local-feed-storage";
+import {
   parseProductFeed,
   PRODUCT_FEED_FORMATS,
   PRODUCT_FEED_MAX_LENGTH,
@@ -701,6 +707,18 @@ function ImportedOffersPanel() {
   const [format, setFormat] = useState<FeedFormat>("csv");
   const [text, setText] = useState("");
   const [imported, setImported] = useState<FeedResult | null>(null);
+  const [storageState, setStorageState] = useState<"saved" | "unavailable" | null>(null);
+  useEffect(() => {
+    try {
+      const saved = restoreLocalProductFeed(window.localStorage);
+      if (saved) {
+        setImported(saved);
+        setStorageState("saved");
+      }
+    } catch {
+      // Browser storage can be disabled; the current session can still parse feeds.
+    }
+  }, []);
   const [error, setError] = useState<"read" | "parse" | "size" | null>(null);
   const [condition, setCondition] = useState<(typeof FEED_CONDITIONS)[number] | "all">("all");
   const [keyword, setKeyword] = useState("");
@@ -717,10 +735,21 @@ function ImportedOffersPanel() {
         row.title.toLocaleLowerCase(locale).includes(keyword.trim().toLocaleLowerCase(locale))),
   );
   const importText = () => {
-    setImported(null);
     setError(null);
     try {
-      setImported(parseProductFeed(format, text, "local_import"));
+      const parsed = ingestLocalProductFeed(format, text, new Date().toISOString());
+      if (parsed.result.records.length === 0) {
+        setError("parse");
+        return;
+      }
+      setImported(parsed.result);
+      try {
+        setStorageState(
+          rememberLocalProductFeed(window.localStorage, parsed.snapshot) ? "saved" : "unavailable",
+        );
+      } catch {
+        setStorageState("unavailable");
+      }
     } catch {
       setError(text.length > FEED_LIMIT ? "size" : "parse");
     }
@@ -728,7 +757,6 @@ function ImportedOffersPanel() {
   const readFile = async (file: File | null | undefined) => {
     if (!file) return;
     setError(null);
-    setImported(null);
     setText("");
     if (file.size > FEED_LIMIT * 4) {
       setError("size");
@@ -825,6 +853,44 @@ function ImportedOffersPanel() {
                   "The file could not be parsed as this format.",
                 )}
         </p>
+      )}
+      {storageState && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <p role="status">
+            {storageState === "saved"
+              ? pick(
+                  "Son geçerli dosya bu tarayıcıda saklandı.",
+                  "Last valid feed saved in this browser.",
+                )
+              : pick(
+                  "Tarayıcı dosyayı saklayamadı veya silemedi.",
+                  "Browser storage could not save or remove the feed.",
+                )}
+          </p>
+          {imported && (
+            <button
+              type="button"
+              className="rounded border px-3 py-1"
+              onClick={() => {
+                let erased = false;
+                try {
+                  erased = forgetLocalProductFeed(window.localStorage);
+                } catch {
+                  /* unavailable */
+                }
+                if (!erased) {
+                  setStorageState("unavailable");
+                  return;
+                }
+                setImported(null);
+                setText("");
+                setStorageState(null);
+              }}
+            >
+              {pick("Yerel dosyayı kaldır", "Remove saved feed")}
+            </button>
+          )}
+        </div>
       )}
       {imported && (
         <div className="mt-3 space-y-2">

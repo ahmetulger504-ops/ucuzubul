@@ -2,6 +2,7 @@ import { createOfficialOffersService, OfficialOfferSearchSchema } from "./offici
 import {
   createProductFeedStore,
   ProductFeedImportSchema,
+  ProductFeedForgetSchema,
   validFeedImportToken,
 } from "./product-feed.js";
 import { compareNewAndUsed, discoverMarketplaces, estimateLandedCost } from "@ucuzubul/core";
@@ -228,6 +229,8 @@ function tokensEqual(a: string, b: string): boolean {
 
 export interface ApiHandlerOptions {
   productFeedImportToken?: string;
+  productFeedFile?: string;
+  productFeedStore?: ReturnType<typeof createProductFeedStore>;
   openPrices?: Pick<OpenPricesProvider, "lookup">;
   frFuel?: Pick<FrenchFuelProvider, "lookup">;
   engine?: MarketplaceSearchEngine;
@@ -254,7 +257,9 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
   const frFuel = options?.frFuel ?? new FrenchFuelProvider();
   const apiToken = options?.apiToken ?? process.env.UCUZUBUL_API_TOKEN;
   const officialOffers = createOfficialOffersService({ apiToken });
-  const feedStore = createProductFeedStore();
+  const feedStore =
+    options?.productFeedStore ??
+    createProductFeedStore(options?.productFeedFile ?? process.env.UCUZUBUL_PRODUCT_FEED_FILE);
   const feedImportToken =
     options?.productFeedImportToken ?? process.env.UCUZUBUL_PRODUCT_FEED_IMPORT_TOKEN ?? "";
   const corsOrigin = options?.corsOrigin ?? process.env.UCUZUBUL_CORS_ORIGIN ?? "";
@@ -370,14 +375,18 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
         const result = await officialOffers(await parseBody(req, OfficialOfferSearchSchema));
         return json(result.status, result.body);
       }
-      if (path === "/v1/product-feeds/import" || path === "/v1/product-feeds/search") {
+      if (
+        path === "/v1/product-feeds/import" ||
+        path === "/v1/product-feeds/search" ||
+        path === "/v1/product-feeds/forget"
+      ) {
         if (!apiToken?.trim())
           return json(403, {
             error: true,
             code: "FORBIDDEN",
             message: "Feed storage requires API authentication.",
           });
-        if (path.endsWith("/import") && req.method === "POST") {
+        if ((path.endsWith("/import") || path.endsWith("/forget")) && req.method === "POST") {
           if (
             !feedImportToken ||
             feedImportToken === apiToken.trim() ||
@@ -389,10 +398,14 @@ export function createUcuzuBulApiHandler(options?: ApiHandlerOptions) {
               message: "Separate feed import token required.",
             });
           }
-          return json(201, feedStore.import(await parseBody(req, ProductFeedImportSchema)));
+          if (path.endsWith("/forget")) {
+            const { source } = await parseBody(req, ProductFeedForgetSchema);
+            return json(200, await feedStore.forget(source));
+          }
+          return json(201, await feedStore.import(await parseBody(req, ProductFeedImportSchema)));
         }
         if (path.endsWith("/search") && req.method === "GET")
-          return json(200, feedStore.search(url.searchParams));
+          return json(200, await feedStore.search(url.searchParams));
         return json(405, {
           error: true,
           code: "METHOD_NOT_ALLOWED",

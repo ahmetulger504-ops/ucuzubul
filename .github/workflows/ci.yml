@@ -11,9 +11,9 @@ jobs:
     name: Build, Typecheck, Test & Benchmark
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
 
@@ -40,6 +40,11 @@ jobs:
       - name: Build TanStack Start web app
         run: npm run build
 
+      - name: Build and verify the static keyless demo
+        run: |
+          npm run build:demo
+          node scripts/smoke-static-demo.mjs
+
       - name: Verify loopback REST and MCP plus credit guard
         run: |
           node scripts/run-local-e2e.mjs
@@ -52,9 +57,9 @@ jobs:
     name: Python SDK Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -65,16 +70,16 @@ jobs:
     name: Docker Build & Runtime Smoke Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
 
       - name: Build Docker image (no push)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: false

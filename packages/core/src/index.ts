@@ -36,7 +36,9 @@ export * from "./providers/product-jsonld.js";
 export * from "./intelligence/listing-local-ai.js";
 export * from "./providers/fr-fuel.js";
 export * from "./providers/product-feed.js";
+export * from "./providers/approved-catalog-refresh.js";
 export {
   BestBuyProductsSearchProvider,
   EbayBrowseSearchProvider,
 } from "./providers/official-retail-search.js";
+export * from "./intelligence/listing-local-comparison.js";

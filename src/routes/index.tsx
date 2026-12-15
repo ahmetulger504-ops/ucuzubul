@@ -7,7 +7,7 @@ import {
   isRegion,
   type Region,
 } from "@ucuzubul/core/regions";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SearchAutocomplete } from "@/components/search-autocomplete";
@@ -74,7 +74,12 @@ function Index() {
         </div>
         <nav className="flex items-center gap-2 text-sm text-muted-foreground">
           <LanguagePicker />
-          {t("Ülkeye göre pazaryerleri")}
+          <Link
+            to="/workspace"
+            className="rounded-lg border px-2 py-1 font-semibold text-foreground"
+          >
+            {pick("Alışveriş alanı", "Shopping workspace")}
+          </Link>
         </nav>
       </header>
 

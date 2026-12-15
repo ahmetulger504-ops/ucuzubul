@@ -1,6 +1,33 @@
 # UcuzuBul — AI-Native Turkish Shopping Intelligence Engine (`v0.3.0-rc.1`)
 
-UcuzuBul is an open-source, AI-native shopping intelligence platform for Turkish second-hand marketplaces (**Sahibinden**, **Dolap**, **Letgo**, and **Gardrops**). It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **9-tool MCP server**, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
+UcuzuBul is an open-source, AI-native shopping intelligence platform for manual shopping research and permission-gated marketplace sources. Live access to individual marketplaces is never assumed. It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **9-tool MCP server**, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
+
+## Keyless shopping workspace
+
+Use **Shopping workspace** (`/workspace`) to add real offers you found yourself,
+save favorites, compare listings and chart your own price observations. The
+workspace starts empty and does not claim live availability. It remains usable
+without market permissions or an LLM. Entries are stored in the current browser
+profile; cross-device synchronization is not included.
+
+```sh
+npm ci --legacy-peer-deps --ignore-scripts
+npm run build:packages
+npm run dev -- --host 127.0.0.1
+```
+
+For a no-server, keyless demo that can be prepared for a public static host,
+use `npm run build:demo` and then `npm run preview:demo`. Serve only
+`dist/demo`; it includes no fixtures, credentials or live calls. This branch
+does not publish or deploy a demo automatically.
+
+- [Türkçe ilk kullanım rehberi](docs/FIRST-USE.md)
+- [Live source rules and current coverage](docs/RETAIL-SOURCES.md)
+- [eBay production access draft](docs/EBAY-PRODUCTION-DRAFT.md)
+- [Chrome extension feasibility](docs/CHROME-CAPTURE-FEASIBILITY.md)
+- [RC2 release gates](docs/RC2-CANDIDATE.md)
+
+<img src="docs/workspace-mobile.png" alt="UcuzuBul mobile workspace before adding the first listing" width="360" />
 
 ## Key Capabilities
 
