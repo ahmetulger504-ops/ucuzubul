@@ -46,7 +46,7 @@ if (process.argv.includes("--fixture")) {
   assert.ok(configuration, "SearXNG did not reach /config before the deadline");
   assert.deepEqual(
     configuration.engines?.map((engine) => engine.name),
-    ["ucuzubul_fixture"],
+    ["ucuzubulfixture"],
     "Refusing to run a query unless only the fixture engine is present",
   );
   const provider = new SearXngSearchProvider({ endpoint: base, allowedDomains: [domain] });

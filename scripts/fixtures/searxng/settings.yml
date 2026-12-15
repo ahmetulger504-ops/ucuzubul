@@ -2,7 +2,7 @@
 use_default_settings:
   engines:
     keep_only:
-      - ucuzubul_fixture
+      - ucuzubulfixture
 server:
   bind_address: "0.0.0.0"
   secret_key: "synthetic-ci-only-not-a-production-secret"
@@ -18,8 +18,10 @@ outgoing:
   request_timeout: 3.0
   max_request_timeout: 5.0
 engines:
-  - name: ucuzubul_fixture
+  - name: ucuzubulfixture
     engine: json_engine
+    # The sole HTTP endpoint lives on the internal CI Docker network.
+    enable_http: true
     shortcut: ulfixture
     categories: general
     search_url: "http://fixture:8080/search?q={query}"
