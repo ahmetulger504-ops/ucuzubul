@@ -4,8 +4,12 @@ import {
   evaluateProductMatch,
   matchesExactDeviceTitle,
   normalizeModelSpelling,
+  sanitizeExternalUrl,
   sanitizeUntrustedText,
 } from "@ucuzubul/core/external-analysis";
+import { detectConditionEvidence } from "./external-condition.js";
+import { detectAvailabilityEvidence } from "./external-availability.js";
+import { ps5EditionEvidence } from "./external-console.js";
 
 const text = (limit: number) => z.string().trim().min(1).max(limit);
 const currency = z.enum(["TRY", "EUR", "USD", "GBP", "PLN", "CAD", "CHF", "JPY", "CNY", "AUD"]);
@@ -30,6 +34,7 @@ const listing = z.strictObject({
   url: text(512).url(),
   observedOn: z.iso.date(),
   listedOn: z.iso.date().optional(),
+  reportedAvailability: z.enum(["available", "sold", "reserved", "removed", "unknown"]).optional(),
   evidence: z.enum(["opened_listing_page", "search_snippet"]).default("search_snippet"),
 });
 const list = { product, listings: z.array(listing).max(12) };
@@ -62,7 +67,7 @@ export const externalDescriptions: Record<ExternalTool, string> = {
   extract_listing_defects:
     "Extract seller-stated damage and warning signals from supplied listing text. Silence is not proof of good condition.",
   calculate_market_value:
-    "Estimate recent comparable asking prices only; needs at least five distinct opened pages with same market, currency, variant and condition grade. Not transaction prices.",
+    "Estimate recent comparable asking prices only; needs at least five distinct opened pages with same market, currency, storage/variant and condition grade. Not transaction prices.",
   rank_listings:
     "Rank external observations by evidence, defects, grade and price. No claims of independently verified inventory.",
   translate_listing:
@@ -87,31 +92,65 @@ const safeText = (s: string, max: number) => {
 };
 const normalized = (s: string) =>
   fold(normalizeModelSpelling(s)).replace(/\b(?:play station|playstation|ps)\s*5\b/g, "ps5");
-function identity(p: Product, row: Listing) {
-  const title = normalized(row.title);
-  const psDeviceTitle = normalized(
-    row.title.replace(
-      /[+]\s*(?:[12]\s*)?(?:controller|dualsense|kol)\s*(?:[+]\s*(?:ovp|box|kutu))?\s*$/iu,
-      "",
-    ),
-  );
-  const editionText = title + " " + normalized(row.description);
-  const model = normalized(p.model);
-  const brand = fold(p.brand);
-  const inferredBrand =
-    (brand === "apple" && /\b(?:iphone|ipad|macbook)\b/.test(model)) ||
-    (brand === "sony" && /\bps5\b/.test(model));
+const compactRamStorage =
+  /(?<![\p{L}\d.,/+])(4|6|8|12|16|24|32)\s*(?:gb\s*)?[/+]\s*(64|128|256|512|1024|2048)\s*(?:gb\b)?(?![\p{L}\d.,]|\s*[/+])/gu;
+const labeledCompactRamStorage =
+  /\b(?:ram\s*(?:[/+&]|and|und|ve|y|et)\s*(?:rom|storage|depolama|speicher)|(?:ram|memory)\s*[/+]\s*(?:interner speicher|stockage|almacenamiento))\s*[:=]\s*(4|6|8|12|16|24|32)\s*(?:gb\s*)?[/+]\s*(64|128|256|512|1024|2048)\s*(?:gb\b)?(?![\p{L}\d.,]|\s*[/+])/gu;
+
+const discreteGpu = (model: string) =>
+  /\b(?:(?:rtx|gtx|rx) \d{3,4}|(?:intel )?arc [ab] ?\d{3})\b/u.test(model);
+const portableDevice =
+  /\b(?:laptop(?: gpu)?|notebook|dizustu|ordinateur portable|portatil|mobile gpu)\b/u;
+const vramBefore =
+  /\b(?:vram|gddr[567]x?|video memory|graphics memory|videospeicher|memoria de video|bellek vram)\s*[:=]?\s*$/u;
+const vramAfter =
+  /^\s*(?:vram|gddr[567]x?|video memory|graphics memory|videospeicher|memoria de video)\b/u;
+const notGraphicsMemoryBefore =
+  /\b(?:ram|ddr[345]x?|ssd|hdd|nvme|storage|depolama|speicher|stockage)\s*[:=]?\s*$/u;
+const notGraphicsMemoryAfter = /^\s*(?:ram|ddr[345]x?|ssd|hdd|nvme|storage|depolama|stockage)\b/u;
+
+function storageSignals(row: Listing, p: Product) {
   const capacitySignals = new Set<number>();
-  // Parse each field in isolation so a suffix at the start of the description
-  // cannot change the interpretation of a capacity in the title.
-  for (const field of [row.title, row.description]) {
+  const graphics = discreteGpu(normalized(p.model));
+  const mobile =
+    /^(?:vivo|oppo|xiaomi|redmi|oneplus|realme|iqoo|honor|huawei|poco|nothing)$/.test(
+      fold(p.brand),
+    ) ||
+    (/^(?:samsung|google)$/.test(fold(p.brand)) &&
+      /\b(?:galaxy (?:s\d+|a\d+|z)|pixel \d+)\b/.test(normalized(p.model)));
+  // Keep title evidence separate from description. Infer the RAM/storage role
+  // only from bounded phone-title shorthand or a directly labeled pair.
+  for (const [index, field] of [row.title, row.description].entries()) {
     const evidence = localized(field);
+    const pairs = !mobile
+      ? []
+      : [...evidence.matchAll(index === 0 ? compactRamStorage : labeledCompactRamStorage)];
+    for (const pair of pairs) capacitySignals.add(Number(pair[2]));
     for (const hit of evidence.matchAll(
       /(?<![\p{L}\d.,])(\d{1,5}(?:[.,]\d{1,3})?)\s*(gb|tb)\b/gu,
     )) {
+      if (pairs.some((pair) => hit.index >= pair.index && hit.index < pair.index + pair[0].length))
+        continue;
       const before = evidence.slice(Math.max(0, hit.index - 45), hit.index);
       const after = evidence.slice(hit.index + hit[0].length);
-      // Do not infer the meaning of two unlabeled capacities. Only exclude
+      const value = Number(hit[1].replace(",", "."));
+      if (graphics) {
+        const explicitGraphicsMemory = vramBefore.test(before) || vramAfter.test(after);
+        const titleCapacity =
+          index === 0 &&
+          !notGraphicsMemoryBefore.test(before) &&
+          !notGraphicsMemoryAfter.test(after);
+        if (
+          hit[2] === "gb" &&
+          Number.isInteger(value) &&
+          value >= 1 &&
+          value <= 128 &&
+          (explicitGraphicsMemory || titleCapacity)
+        )
+          capacitySignals.add(value);
+        continue;
+      }
+      // Do not infer the meaning of arbitrary unlabeled capacities. Only exclude
       // memory and external media when explicitly labeled next to the value.
       if (
         /\b(?:ram|vram|arbeitsspeicher|memoire vive|memoria ram|ddr[345]x?)\s*[:=]?\s*$/u.test(
@@ -126,55 +165,66 @@ function identity(p: Product, row: Listing) {
         )
       )
         continue;
-      const value = Number(hit[1].replace(",", "."));
-      // Preserve whole-TB query compatibility; fractional TB in listing text
-      // follows the decimal storage convention (0.5 TB is 500 GB, not 512 GB).
+      // Whole-TB values preserve the existing query convention; decimal sizes
+      // in listing text are scaled as advertised (0.5 TB is 500 GB).
       const gb = value * (hit[2] === "tb" ? (Number.isInteger(value) ? 1024 : 1000) : 1);
       if (Number.isInteger(gb) && gb > 0) capacitySignals.add(gb);
     }
   }
+  return capacitySignals;
+}
+
+function identity(p: Product, row: Listing) {
+  const title = normalized(row.title);
+  const psDeviceTitle = normalized(
+    row.title.replace(
+      /[+]\s*(?:[12]\s*)?(?:controller|dualsense|kol)\s*(?:[+]\s*(?:ovp|box|kutu))?\s*$/iu,
+      "",
+    ),
+  );
+  const model = normalized(p.model);
+  const brand = fold(p.brand);
+  const inferredBrand =
+    (brand === "apple" && /\b(?:iphone|ipad|macbook)\b/.test(model)) ||
+    (brand === "sony" && /\bps5\b/.test(model));
+  const capacitySignals = storageSignals(row, p);
+  const graphics = discreteGpu(model);
   const core = evaluateProductMatch(model, title, "");
   const incompatible =
     /\b(?:only|ersatzteile|defekt als teile|nur verpackung|nur controller|sadece kol|sadece oyun)\b/.test(
       title,
     ) ||
-    (model === "ps5" && /\bps5 pro\b/.test(title)) ||
+    (graphics && !portableDevice.test(model) && portableDevice.test(title)) ||
     (model.includes("iphone 13 pro") && !model.includes("pro max") && /\bpro max\b/.test(title)) ||
     (model.includes("x200 pro") && !model.includes("pro mini") && /\bpro mini\b/.test(title));
   const { variant, rom } = editions(row.title, row.description, brand);
-  const psVariant = /\bslim\b/.test(title)
-    ? "slim"
-    : /\bcfi 1\d{3}[ab]?\b/.test(editionText)
-      ? "original"
-      : null;
-  const psDrive = /\b(?:digital|disksiz|dijital)\b|\bcfi \d{4}b\b/.test(title)
-    ? "digital"
-    : /\b(?:disc|diskli|cdli|disk edition)\b|\bcfi \d{4}a\b/.test(title)
-      ? "disc"
-      : null;
-  const observedVariant = /\bps5\b/.test(model)
-    ? psVariant && psDrive
-      ? psVariant + "_" + psDrive
-      : null
-    : variant;
-  const modelStructure =
-    model === "ps5"
-      ? /\bps5\b/.test(title) &&
-        !/\b(?:controller|dualsense|oyun|game|kutu|stand|dock)\b/.test(
-          psDeviceTitle.replace(
-            /\b(?:oyun konsolu|game console|ve dualsense|with dualsense)\b/g,
-            "",
-          ),
-        )
-      : matchesExactDeviceTitle(model, title) &&
-        core.matched &&
-        !core.rejectedReason &&
-        !(core.mismatchReasons ?? []).some(
-          (reason) => !reason.startsWith("variant:") || !p.variant,
-        );
+  const requestedConsole = /^ps5(?: (original|slim|pro))?$/u.exec(model);
+  const console = requestedConsole ? ps5EditionEvidence(row.title, row.description) : null;
+  const observedVariant = console ? console.variant : variant;
+  const consoleModelMatches =
+    !!requestedConsole &&
+    !!console &&
+    /\bps5\b/.test(title) &&
+    !console.conflicting &&
+    (requestedConsole[1] ? console.family === requestedConsole[1] : console.family !== "pro");
+  const consoleDeviceTitle = psDeviceTitle
+    .replace(/\b(?:oyun konsolu|game console|ve dualsense|with dualsense|mit dualsense)\b/g, "")
+    .replace(/\b(?:with|mit|avec|con) (?:disc drive|laufwerk|lecteur|lector)\b/g, "");
+  const modelStructure = requestedConsole
+    ? consoleModelMatches &&
+      !/\b(?:controller|dualsense|oyun|game|kutu|stand|dock|disc drive|laufwerk|lecteur|lector|disk surucusu|cover|faceplate)\b/u.test(
+        consoleDeviceTitle,
+      )
+    : matchesExactDeviceTitle(model, title) &&
+      core.matched &&
+      !core.rejectedReason &&
+      !(core.mismatchReasons ?? []).some((reason) => !reason.startsWith("variant:") || !p.variant);
   const checks = {
-    brand: phrase(title, brand) || (inferredBrand && phrase(title, model)),
-    model: phrase(title, model) && modelStructure && !incompatible,
+    brand: phrase(title, brand) || (inferredBrand && (consoleModelMatches || phrase(title, model))),
+    model:
+      (requestedConsole ? consoleModelMatches : phrase(title, model)) &&
+      modelStructure &&
+      !incompatible,
     capacity: !p.capacityGb
       ? "not_requested"
       : capacitySignals.size === 0
@@ -184,7 +234,8 @@ function identity(p: Product, row: Listing) {
           : "mismatch_or_ambiguous",
     variant: !p.variant
       ? "not_requested"
-      : matchesVariant(p.variant, title, observedVariant, rom)
+      : ((console && matchesConsoleVariant(p.variant, console)) ??
+          matchesVariant(p.variant, title, observedVariant, rom))
         ? "match"
         : "not_confirmed",
   };
@@ -197,14 +248,30 @@ function identity(p: Product, row: Listing) {
         ? "match"
         : "not_confirmed",
     checks,
-    capacitySignals: [...capacitySignals],
+    capacitySignals: [...capacitySignals].sort((a, b) => a - b),
+    capacityKind: graphics ? "graphics_memory" : "storage",
     observedVariant,
+    console,
     rom,
   };
 }
 
+function matchesConsoleVariant(request: string, console: ReturnType<typeof ps5EditionEvidence>) {
+  const value = fold(request);
+  if (console.conflicting) return false;
+  if (/^(?:disc|diskli|disc edition|cdli)$/.test(value)) return console.drive === "disc";
+  if (/^(?:digital|digital edition|dijital|disksiz)$/.test(value))
+    return console.drive === "digital";
+  if (/^(?:original|slim|pro)$/.test(value)) return console.family === value;
+  return (
+    fold(console.variant ?? "") === value || console.codes.some((code) => fold(code) === value)
+  );
+}
+
 function safeLink(raw: string) {
-  const url = new URL(raw);
+  const canonical = sanitizeExternalUrl(raw);
+  if (!canonical) return null;
+  const url = new URL(canonical);
   if (
     !/^https?:$/.test(url.protocol) ||
     url.username ||
@@ -216,8 +283,17 @@ function safeLink(raw: string) {
   )
     return null;
   url.hash = "";
+  // Do not echo an authenticated or signed URL supplied as listing evidence.
+  const possibleSecrets =
+    /^(?:access[_-]?token|auth(?:[_-]?token)?|token|key|api[_-]?key|session(?:[_-]?id)?|signature|sig|x-amz-.+|x-goog-.+|password|passwd|secret|jwt)$/i;
+  if ([...url.searchParams.keys()].some((key) => possibleSecrets.test(key))) return null;
   for (const key of [...url.searchParams.keys()]) {
-    if (/^(?:utm_.*|fbclid|gclid|ref|tracking|_trk.*)$/i.test(key)) url.searchParams.delete(key);
+    if (
+      /^(?:utm_.*|fbclid|gclid|ref|tracking|_trk.*|seller_email|seller_phone|email|phone)$/i.test(
+        key,
+      )
+    )
+      url.searchParams.delete(key);
   }
   url.searchParams.sort();
   return { url: url.href, host: url.hostname.replace(/^www\./, "") };
@@ -275,28 +351,50 @@ function batteryHealth(description: string) {
     }
   return { value: values.size === 1 ? [...values][0] : null, conflicting: values.size > 1 };
 }
+const editionNegatedBefore =
+  /\b(?:no|not|non|kein(?:e[rsn]?)?|nicht|pas|sans|sin) (?:a |an |the |la |le |de |una? )?$/u;
+const editionNegatedAfter =
+  /^ (?:degil(?:dir)?|yok|olmayan|ausgeschlossen|nicht (?:installiert|vorhanden)|not (?:installed|included)|no instalado)\b/u;
+function hasEditionClaim(fields: readonly string[], needle: RegExp) {
+  const pattern = new RegExp(needle.source, needle.flags + "g");
+  return fields.some((s) =>
+    s.split(/[.!?;\n]+/u).some((piece) => {
+      const field = fold(piece);
+      return [...field.matchAll(pattern)].some(
+        (hit) =>
+          !editionNegatedBefore.test(field.slice(Math.max(0, hit.index - 28), hit.index)) &&
+          !editionNegatedAfter.test(field.slice(hit.index + hit[0].length)),
+      );
+    }),
+  );
+}
 function editions(title: string, body: string, brand: string) {
-  const t = fold(title);
-  const d = fold(body);
+  const sources = [title, body];
   const vendorUsesEditions =
     /^(?:vivo|oppo|xiaomi|redmi|oneplus|realme|iqoo|honor|huawei|poco)$/.test(brand);
   const china =
-    /\b(?:cn|china|cin|chinese) (?:version|versiyon(?:u)?|edition|variant|variante|modell|model(?:i)?|gerat)\b|\b(?:chinesische[rs]?|chinesisch) (?:version|modell|gerat)\b/u;
+    /\b(?:cn|china|cin|chinese) (?:version|versiyon(?:u)?|edition|variant|variante|modell|model(?:i)?|gerat)\b|\b(?:chinesische[rs]?|chinesisch) (?:version|modell|gerat)\b|\bversion chinoise\b/u;
   const global =
-    /\b(?:global|international(?:e[rs]?)?|weltweit) (?:version|versiyon(?:u)?|edition|variant|variante|modell|model(?:i)?|gerat)\b/u;
-  const all = t + " " + d;
-  const cn = china.test(all) || (vendorUsesEditions && /\bcn\b(?! rom)/.test(t));
+    /\b(?:global|international(?:e[rs]?)?|weltweit) (?:version|versiyon(?:u)?|edition|variant|variante|modell|model(?:i)?|gerat)\b|\b(?:version|versao) (?:globale?|internacionale?|internationale)\b/u;
+  const cn =
+    hasEditionClaim(sources, china) ||
+    (vendorUsesEditions && hasEditionClaim([title], /\bcn\b(?! rom| firmware)/u));
   const gl =
-    global.test(all) || (vendorUsesEditions && /\bglobal\b(?! rom| firmware| flash)/.test(t));
-  const chinaRom =
-    /\b(?:cn|china|cin|chinese|chinesisches|originos) (?:stock )?(?:rom|firmware)\b|\b(?:rom|firmware) (?:cn|china|cin|chinese)\b/.test(
-      all,
-    ) || /\boriginos\b/.test(all);
-  const globalRom =
-    /\b(?:global|international|funtouch(?: os)?) (?:stock )?(?:rom|firmware)\b|\b(?:rom|firmware) (?:global|international)\b|\bfuntouch(?: os)?\b/.test(
-      all,
-    );
-  const flashed = /\b(?:geflasht|flashed|custom rom|rom yuklu|rom yuklenmis)\b/.test(all);
+    hasEditionClaim(sources, global) ||
+    (vendorUsesEditions &&
+      hasEditionClaim([title], /\bglobal\b(?! rom| firmware| flash| version| versiyon)/u));
+  const chinaRom = hasEditionClaim(
+    sources,
+    /\b(?:cn|china|cin|chinese|chinesisches|originos) (?:stock )?(?:rom|firmware)\b|\b(?:rom|firmware) (?:cn|china|cin|chinese)\b|\boriginos\b/u,
+  );
+  const globalRom = hasEditionClaim(
+    sources,
+    /\b(?:global|international|funtouch(?: os)?) (?:stock )?(?:rom|firmware)\b|\b(?:rom|firmware) (?:global|international)\b|\bfuntouch(?: os)?\b/u,
+  );
+  const flashed = hasEditionClaim(
+    sources,
+    /\b(?:geflasht|flashed|custom rom|rom yuklu|rom yuklenmis)\b/u,
+  );
   return {
     variant: cn && gl ? null : cn ? "china" : gl ? "global" : null,
     rom: {
@@ -455,11 +553,7 @@ function inspect(p: Product | null, row: Listing) {
     return null;
   const clean = { ...row, title, description };
   const checked = defects(clean);
-  const conditionConflict =
-    row.condition === "new" &&
-    /\b(?:ikinci el|kullan[ıi]ld[ıi]|used for|used condition|second.hand|gebraucht)\b/i.test(
-      description,
-    );
+  const conditionEvidence = detectConditionEvidence(title, description, row.condition);
   return {
     title,
     ...link,
@@ -473,61 +567,144 @@ function inspect(p: Product | null, row: Listing) {
     evidence: row.evidence,
     pageIndependentlyVerified: false,
     inventoryVerified: false,
-    conditionConflict,
+    conditionConflict: conditionEvidence.conflict,
+    conditionEvidence,
+    availabilityEvidence: detectAvailabilityEvidence(
+      title,
+      description,
+      row.reportedAvailability ?? "unknown",
+    ),
     match: p ? identity(p, clean) : null,
     defects: checked,
     fulfillment: transactionSignals(description),
   };
 }
+type InspectedListing = NonNullable<ReturnType<typeof inspect>>;
+function listingKey(row: InspectedListing) {
+  const url = new URL(row.url);
+  const path = url.pathname.replace(/\/$/, "");
+  const host = row.host;
+  let id: string | undefined;
+  if (host === "letgo.com") id = /^\/(?:[a-z]{2}\/)?item\/[^/]+-iid-(\d{8,16})$/i.exec(path)?.[1];
+  if (host === "sahibinden.com") id = /^\/ilan\/[^/]+-(\d{8,16})\/detay$/i.exec(path)?.[1];
+  if (host === "kleinanzeigen.de") id = /^\/s-anzeige\/[^/]+\/(\d{8,16})-\d+-\d+$/i.exec(path)?.[1];
+  if (/^ebay\.(?:com|de|fr|es|it|at|ca|com\.au|co\.uk)$/.test(host)) {
+    id = /^\/itm\/(?:[^/]+\/)?(\d{8,16})$/i.exec(path)?.[1];
+    const variation = url.searchParams.get("var");
+    if (id && variation) return host + ":listing:" + id + ":variation:" + variation;
+  }
+  return id ? host + ":listing:" + id : host + path + url.search;
+}
+
+function duplicateFingerprint(row: InspectedListing) {
+  return JSON.stringify([
+    row.price,
+    row.country,
+    row.condition,
+    row.grade,
+    row.conditionConflict,
+    row.conditionEvidence.observed,
+    row.availabilityEvidence,
+    row.match,
+    row.defects.severity,
+    [...row.defects.matches].sort(),
+    [...row.defects.remarks].sort(),
+    row.defects.reportedBatteryHealth,
+    row.fulfillment.shipping,
+    row.fulfillment.pickup,
+    [...row.fulfillment.paymentRisks].sort(),
+  ]);
+}
+
 function batch(p: Product, listings: Listing[]) {
   const valid = listings.map((row) => inspect(p, row));
-  const grouped = new Map<string, NonNullable<(typeof valid)[number]>[]>();
+  const grouped = new Map<string, InspectedListing[]>();
   for (const row of valid)
     if (row) {
-      const classifiedId = /(?:-|\/)(\d{8,16})(?=\/|\?|$)|\/(\d{8,16})-\d+-\d+(?:\?|$)/.exec(
-        row.url,
-      );
-      const key =
-        classifiedId &&
-        /^(?:letgo\.com|kleinanzeigen\.de|sahibinden\.com|ebay\.[a-z.]+)$/i.test(row.host)
-          ? row.host + ":" + (classifiedId[1] || classifiedId[2])
-          : row.host + new URL(row.url).pathname.replace(/\/$/, "") + new URL(row.url).search;
+      const key = listingKey(row);
       grouped.set(key, [...(grouped.get(key) ?? []), row]);
     }
-  const rows = [];
+  const rows: InspectedListing[] = [];
   let conflictingDuplicates = 0;
+  let duplicateObservations = 0;
   for (const versions of grouped.values()) {
+    duplicateObservations += versions.length - 1;
     versions.sort(
       (a, b) =>
         b.observedOn.localeCompare(a.observedOn) ||
         Number(b.evidence === "opened_listing_page") - Number(a.evidence === "opened_listing_page"),
     );
     const best = versions[0];
+    const fingerprint = duplicateFingerprint(best);
+    // Compare equally strong evidence only: an index snippet cannot override
+    // the same day's opened page. A conflict between opened pages stays out.
     if (
       versions.some(
         (v) =>
           v.observedOn === best.observedOn &&
-          JSON.stringify([v.price, v.condition, v.grade, v.match]) !==
-            JSON.stringify([best.price, best.condition, best.grade, best.match]),
+          v.evidence === best.evidence &&
+          duplicateFingerprint(v) !== fingerprint,
       )
     )
       conflictingDuplicates++;
     else rows.push(best);
   }
-  return { rows, rejected: valid.filter((x) => !x).length, conflictingDuplicates };
+  return {
+    rows,
+    rejected: valid.filter((x) => !x).length,
+    conflictingDuplicates,
+    duplicateObservations,
+  };
 }
+
+function comparisonExclusion(row: InspectedListing, args: Compare) {
+  if (row.match?.status !== "match") return "product_match_not_confirmed";
+  if (row.conditionConflict) return "conflicting_condition";
+  if (row.availabilityEvidence.inactiveNotices.length) return "inactive_listing_notice";
+  if (row.condition === "unknown") return "condition_not_reported";
+  if (row.condition !== args.condition) return "different_condition";
+  if (!row.price) return "price_not_reported";
+  if (row.price.currency !== args.currency) return "different_currency";
+  if (!row.country) return "country_not_reported";
+  if (row.country !== args.country) return "different_country";
+  if (args.grade && row.grade !== args.grade) return "different_or_missing_grade";
+  return null;
+}
+
+function select<T extends string>(
+  input: readonly InspectedListing[],
+  reason: (row: InspectedListing) => T | null,
+) {
+  const rows: InspectedListing[] = [];
+  const excludedByReason: Partial<Record<T, number>> = {};
+  for (const row of input) {
+    const why = reason(row);
+    if (why) excludedByReason[why] = (excludedByReason[why] ?? 0) + 1;
+    else rows.push(row);
+  }
+  return { rows, excluded: input.length - rows.length, excludedByReason };
+}
+
 function comparable(args: Compare) {
   const data = batch(args.product, args.listings);
-  const rows = data.rows.filter(
-    (r) =>
-      r.match?.status === "match" &&
-      !r.conditionConflict &&
-      r.price?.currency === args.currency &&
-      r.country === args.country &&
-      r.condition === args.condition &&
-      (!args.grade || r.grade === args.grade),
-  );
-  return { ...data, rows, excluded: data.rows.length - rows.length };
+  return { ...data, ...select(data.rows, (row) => comparisonExclusion(row, args)) };
+}
+function valuationExclusion(
+  row: InspectedListing,
+  requiresVariant: boolean,
+  requiresStorage: boolean,
+) {
+  if (row.evidence !== "opened_listing_page") return "snippet_only";
+  if (ageDays(row.observedOn) > 30) return "older_than_30_days";
+  if (!row.grade) return "grade_not_reported";
+  if (row.defects.severity !== "none" || row.defects.remarks.length) return "seller_disclosed_risk";
+  if (row.fulfillment.paymentRisks.length) return "risky_payment_signal";
+  if (row.match?.rom.modifiedOrCrossRegion || row.match?.rom.hardwareConflict)
+    return "ambiguous_or_modified_edition";
+  if (requiresVariant && !row.match?.observedVariant) return "edition_not_reported";
+  if (requiresStorage && row.match?.capacitySignals.length !== 1)
+    return "capacity_not_reported_or_ambiguous";
+  return null;
 }
 const defectWeight = (row: NonNullable<ReturnType<typeof inspect>>) =>
   ["none", "minor", "major", "critical"].indexOf(row.defects.severity) +
@@ -582,28 +759,39 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
     }
     case "analyze_external_listings": {
       const r = externalSchemas[name].parse(args);
-      const { rows, rejected, conflictingDuplicates } = batch(r.product, r.listings);
+      const { rows, rejected, conflictingDuplicates, duplicateObservations } = batch(
+        r.product,
+        r.listings,
+      );
       return {
         ...base,
         status: rows.length ? "analyzed" : "no_usable_listings",
         listings: rows,
         rejected,
         conflictingDuplicates,
+        duplicateObservations,
       };
     }
     case "compare_external_listings":
     case "rank_listings": {
-      const { rows, rejected, conflictingDuplicates, excluded } = comparable(
-        externalSchemas[name].parse(args),
-      );
+      const {
+        rows,
+        rejected,
+        conflictingDuplicates,
+        duplicateObservations,
+        excluded,
+        excludedByReason,
+      } = comparable(externalSchemas[name].parse(args));
       const ranked = sorted(rows);
       return {
         ...base,
         status: ranked.length ? "observations" : "no_comparable_listings",
         listings: ranked,
         excluded,
+        excludedByReason,
         rejected,
         conflictingDuplicates,
+        duplicateObservations,
         ranking: [
           "recent_opened_page",
           "fewer_reported_defects",
@@ -615,24 +803,33 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
     }
     case "calculate_market_value": {
       const r = externalSchemas[name].parse(args);
-      const { rows } = comparable(r);
+      const comparison = comparable(r);
       const model = normalized(r.product.model);
       const requiresVariant = /\b(?:ps5|x200)\b/.test(model);
-      const comparableRows = rows.filter(
-        (row) =>
-          row.evidence === "opened_listing_page" &&
-          ageDays(row.observedOn) <= 30 &&
-          row.grade &&
-          row.defects.severity === "none" &&
-          !row.defects.remarks.length &&
-          !row.fulfillment.paymentRisks.length &&
-          !row.match?.rom.modifiedOrCrossRegion &&
-          !row.match?.rom.hardwareConflict &&
-          (!requiresVariant || row.match?.observedVariant),
+      const requiresStorage =
+        discreteGpu(model) ||
+        /\b(?:iphone|ipad|macbook|ps5|xbox series|steam deck|rog ally|pixel \d+|galaxy (?:s\d+|a\d+|z)|x\d{3}|oneplus \d+)\b/.test(
+          model,
+        ) ||
+        comparison.rows.some((row) => Boolean(row.match?.capacitySignals.length));
+      const valuation = select(comparison.rows, (row) =>
+        valuationExclusion(row, requiresVariant, requiresStorage),
       );
+      const comparableRows = valuation.rows;
+      const selection = {
+        excludedByReason: comparison.excludedByReason,
+        valuationExcludedByReason: valuation.excludedByReason,
+        rejected: comparison.rejected,
+        duplicateObservations: comparison.duplicateObservations,
+        conflictingDuplicates: comparison.conflictingDuplicates,
+      };
       const groups = new Map<string, typeof comparableRows>();
       for (const row of comparableRows) {
-        const key = JSON.stringify([row.grade, row.match?.observedVariant ?? null]);
+        const key = JSON.stringify([
+          row.grade,
+          row.match?.observedVariant ?? null,
+          row.match?.capacitySignals[0] ?? null,
+        ]);
         groups.set(key, [...(groups.get(key) ?? []), row]);
       }
       const eligible = [...groups.values()].filter((g) => g.length >= 5);
@@ -643,6 +840,7 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
           comparableCounts: [...groups.values()].map((g) => g.length),
           minimum: 5,
           estimate: null,
+          selection,
         };
       const group = eligible[0];
       const prices = group.map((row) => row.price!.amount).sort((a, b) => a - b);
@@ -660,8 +858,11 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
         condition: r.condition,
         grade: group[0].grade,
         variant: group[0].match?.observedVariant,
+        capacityGb: group[0].match?.capacitySignals[0] ?? null,
+        capacityKind: group[0].match?.capacityKind ?? null,
         sample: group.map(({ url, observedOn, price }) => ({ url, observedOn, price })),
         basis: "median_of_asking_prices_not_sales",
+        selection,
       };
     }
   }

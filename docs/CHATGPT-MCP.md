@@ -41,16 +41,14 @@ There are no purchasing, message-sending, or tracker mutation tools.
 
 ## Separate private Sites app
 
-The Worker in `integrations/chatgpt-sites` is a **three-tool hosting pilot**,
-not the entire local connector. It exposes stateless `POST /mcp` with
-`server/discover`, `tools/list` and `tools/call` for the Sites protocol,
-without exposing local history, private catalog or Ollama. Its authorized
-Pricelists query sends only a canonical product term and destination country,
-with one bounded request and no redirection. It never treats API candidates as
-verified listings. Follow the native Sites build/manifest workflow and confirm
-owner-only audience before private deployment. Actual ChatGPT tool invocation
-must be tested after Site publication and plugin installation; local protocol
-and browser widget checks are not substitutes.
+The Worker in `integrations/chatgpt-sites` is a read-only hosting pilot,
+not the entire local connector. It exposes its tool list, hybrid analysis tools
+and a comparison UI resource over stateless `POST /mcp`, without exposing local
+history, private catalog or Ollama. The bounded Pricelists diagnostic sends a
+short product query and destination country, with no redirection. It never
+treats API candidates as verified listings. Follow the native Sites build
+and confirm an owner-only audience before private deployment. Local protocol
+and browser widget checks are not substitutes for a real ChatGPT test.
 
 Private testing options and current requirements:
 
@@ -76,5 +74,39 @@ Sağlayıcı kullanılamadığında aramayı **ChatGPT** yapar; ilan sayfasında
 | `translate_listing`                          | Local server optional Gemma; private hosted worker translates known complete phrases and hands the rest to ChatGPT for display-only translation. Keep the original text separate.                                   |
 
 The product fields are `brand`, `model` (without storage), optional `capacityGb` and optional `variant`. One observation contains `title`, `description`, `price` (positive major-unit `amount` and ISO `currency`, or null), `condition` (used, refurbished, new, or unknown), optional `grade` and `country`, direct `url`, `observedOn` (ISO date), optional `listedOn`, and `evidence` (`opened_listing_page` only if the full listing was opened; otherwise `search_snippet`). Do not publish prompted examples as actual listings or label snippets as live verification.
+
+### Comparison quality / Karşılaştırma kalitesi
+
+- `condition` stays as supplied; `conditionEvidence` is a separate text check.
+  Used, refurbished and new are not interchangeable. Conflicting explicit claims
+  are withheld from comparison. “Like new” describes cosmetic grade, not a
+  factory-new product. Missing condition is never inferred into eligibility.
+- Optionally pass an explicitly observed page badge as `reportedAvailability`
+  (available, sold, reserved, removed or unknown). Sold, reserved or removed
+  notices block comparison. An “available” claim does not prove stock.
+- `excludedByReason` explains each excluded observation's first applicable
+  reason. `duplicateObservations` counts repeated observations, not additional
+  listings. An opened page takes priority over a same-day search snippet;
+  equal-strength contradictory observations are withheld. These are checks on
+  submitted evidence, not proof about the seller.
+- `calculate_market_value` returns the comparison and valuation screening
+  counts in `selection`, including for insufficient samples. Capacities such
+  as 128 GB and 256 GB are never averaged together. Common RAM/storage
+  shorthand such as `16/512` is read as a pair only for recognized Android
+  listings and relevant contexts. For supported discrete GPU names, GPU
+  memory is used instead of the host system’s RAM and storage. Price is an
+  observed asking price, never a transaction or inventory guarantee.
+- PlayStation 5 variants can use observed CFI chassis codes and disc format
+  evidence. Conflicting model/drive claims do not match an exact variant. A Pro
+  console can accept a separately supplied drive; that drive is not assumed to be
+  attached. See Sony’s [console support](https://www.playstation.com/en-gb/support/hardware/ps5/)
+  and [disc drive compatibility](https://direct.playstation.com/en-us/buy-accessories/disc-drive-for-ps5-digital-edition-consoles).
+- Private or signed listing URLs are not accepted. Do not send access tokens or
+  seller contact details. URL normalization does not visit the source.
+
+İlanın satış durumu ve kozmetik derecesi ayrıdır. “Sıfır gibi” ürünün sıfır
+olduğunu kanıtlamaz. Çelişen ilanlar karşılaştırmaya girmez; nedenleri araç
+çıktısında gösterilir. Piyasa tahmini yalnızca yeterli sayıdaki yakın tarihli,
+karşılaştırılabilir ilan fiyatını özetler.
 
 For an independent end-to-end check, enable UcuzuBul in a **new** ChatGPT chat with web research available. Ask it to search the web for a used Vivo X200 Pro 512 GB, iPhone 13 Pro 128 GB, or PS5, open an actual listing, and send only observed facts to `analyze_external_listings` instead of calling `search_products`. Inspect the tool call and distinguish a web-sourced observation from any native provider result. Use `calculate_market_value` with a small sample to confirm the tool returns insufficient data instead of an invented estimate.

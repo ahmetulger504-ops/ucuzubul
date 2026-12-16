@@ -340,3 +340,371 @@ test("storage evidence distinguishes explicit memory, removable media and confli
     assert.deepEqual(data.capacitySignals, signals, description);
   }
 });
+
+test("seller condition evidence separates sealed, used and refurbished across languages", async () => {
+  const cases = [
+    ["Fabrikneu", "used", "new", true],
+    ["Zustand: gebraucht", "new", "used", true],
+    ["Appareil reconditionné, d'occasion", "used", "refurbished", true],
+    ["Producto reacondicionado", "refurbished", "refurbished", false],
+    ["Yenilenmiş. Kullanıldı.", "refurbished", "refurbished", false],
+    ["Brand new. Used for two weeks.", "new", null, true],
+    ["A brand new battery. Not refurbished.", "used", null, false],
+    ["Wie neu. Kein Neugerät. Nie benutzt.", "used", null, false],
+    ["Not factory sealed. Seconde main.", "used", "used", false],
+    ["Yenilenmiş değil. Pil yeni.", "used", null, false],
+    ["Factory sealed", "unknown", "new", false],
+  ];
+  const listings = cases.map(([description, condition], idx) =>
+    record(idx + 1, { description, condition }),
+  );
+  const rows = content(
+    await call("analyze_external_listings", { product: iphone, listings }),
+  ).listings;
+  for (const [idx, [description, condition, observed, conflict]] of cases.entries()) {
+    assert.equal(rows[idx].condition, condition, description);
+    assert.equal(rows[idx].conditionEvidence.observed, observed, description);
+    assert.equal(rows[idx].conditionConflict, conflict, description);
+    assert.equal(rows[idx].conditionEvidence.independentlyVerified, false, description);
+  }
+  const labeled = content(
+    await call("analyze_external_listings", {
+      product: iphone,
+      listings: [
+        record(1, {
+          title: "Apple iPhone 13 Pro 128 GB brand new",
+          description: "Used for two weeks.",
+          condition: "new",
+        }),
+      ],
+    }),
+  ).listings[0];
+  assert.deepEqual(labeled.conditionEvidence.titleClaims, ["new"]);
+  assert.deepEqual(labeled.conditionEvidence.descriptionClaims, ["used"]);
+  assert.equal(labeled.conditionConflict, true);
+});
+
+test("comparison explains omissions without promoting missing or conflicting data", async () => {
+  const result = content(
+    await call("compare_external_listings", {
+      ...group([
+        record(1),
+        record(2, { title: "iPhone 13 Pro Max 128 GB" }),
+        record(3, { description: "Yenilenmiş." }),
+        record(4, { condition: "unknown", description: "Used for a year." }),
+        record(5, { condition: "refurbished" }),
+        record(6, { price: null }),
+        record(7, { price: { amount: 1000, currency: "EUR" } }),
+        record(8, { country: undefined }),
+        record(9, { country: "DE" }),
+        record(10, { grade: "fair" }),
+        record(11, { url: "https://test.example.com/item/x?access_token=synthetic-fixture" }),
+      ]),
+      grade: "good",
+    }),
+  );
+  assert.equal(result.listings.length, 1);
+  assert.equal(result.excluded, 9);
+  assert.equal(result.rejected, 1);
+  assert.deepEqual(result.excludedByReason, {
+    product_match_not_confirmed: 1,
+    conflicting_condition: 1,
+    condition_not_reported: 1,
+    different_condition: 1,
+    price_not_reported: 1,
+    different_currency: 1,
+    country_not_reported: 1,
+    different_country: 1,
+    different_or_missing_grade: 1,
+  });
+  assert.doesNotMatch(JSON.stringify(result), /synthetic-fixture/);
+});
+
+test("identical marketplace IDs merge despite changed slugs; snippets never override same-day page evidence", async () => {
+  const first = "https://www.letgo.com/item/telefon-iid-1234567890";
+  const updated = "https://www.letgo.com/item/iphone-farkli-baslik-iid-1234567890";
+  const result = content(
+    await call(
+      "compare_external_listings",
+      group([
+        record(1, { url: first }),
+        record(2, { url: updated, evidence: "search_snippet" }),
+        record(3, { url: "https://www.letgo.com/item/farkli-iid-1234567891" }),
+      ]),
+    ),
+  );
+  assert.equal(result.duplicateObservations, 1);
+  assert.equal(result.conflictingDuplicates, 0);
+  assert.deepEqual(
+    result.listings.map((row) => row.url),
+    [first, "https://www.letgo.com/item/farkli-iid-1234567891"],
+  );
+});
+
+test("equal-strength observations disagreeing on risk are withheld from comparison", async () => {
+  const first = "https://www.kleinanzeigen.de/s-anzeige/telefon/1234567890-173-24";
+  const updated = "https://www.kleinanzeigen.de/s-anzeige/iphone/1234567890-173-24";
+  const result = content(
+    await call(
+      "compare_external_listings",
+      group([
+        record(1, { url: first }),
+        record(1, { url: updated, description: "PayPal Freunde." }),
+        record(2),
+      ]),
+    ),
+  );
+  assert.equal(result.duplicateObservations, 1);
+  assert.equal(result.conflictingDuplicates, 1);
+  assert.equal(result.listings.length, 1);
+});
+
+test("marketplace keys use path shapes only and keep eBay variations separate", async () => {
+  const result = content(
+    await call(
+      "compare_external_listings",
+      group([
+        record(1, { url: "https://www.ebay.de/itm/123456789012?var=1001" }),
+        record(2, { url: "https://www.ebay.de/itm/old-slug/123456789012?var=1002" }),
+        record(3, {
+          url: "https://www.sahibinden.com/ilan/henuz-bilinmeyen-1234567890/detay?utm_source=fixture",
+        }),
+        record(3, { url: "https://www.sahibinden.com/ilan/yeni-1234567890/detay" }),
+        record(4, { url: "https://www.sahibinden.com/ilan/ayri-1234567891/detay" }),
+        record(5, {
+          url: "https://test.example.com/item/1234567890?variant=red&seller_email=fictional",
+        }),
+        record(6, { url: "https://test.example.com/item/1234567890?variant=blue" }),
+      ]),
+    ),
+  );
+  assert.equal(result.duplicateObservations, 1);
+  assert.equal(result.listings.length, 6);
+  assert.ok(
+    result.listings.some(
+      (row) => row.url === "https://test.example.com/item/1234567890?variant=red",
+    ),
+  );
+  assert.doesNotMatch(JSON.stringify(result), /fictional/);
+});
+
+test("valuation discloses why a price sample is insufficient and excludes risky or stale observations", async () => {
+  const result = content(
+    await call(
+      "calculate_market_value",
+      group([
+        record(1),
+        record(2),
+        record(3),
+        record(4),
+        record(5, { evidence: "search_snippet" }),
+        record(6, { observedOn: "2020-01-01" }),
+        record(7, { grade: undefined }),
+        record(8, { description: "PayPal Freunde." }),
+        record(9, { description: "Stick drift." }),
+        record(10, { description: "Fabrikneu." }),
+      ]),
+    ),
+  );
+  assert.equal(result.status, "insufficient_comparable_data");
+  assert.equal(result.estimate, null);
+  assert.deepEqual(result.comparableCounts, [4]);
+  assert.deepEqual(result.selection.excludedByReason, { conflicting_condition: 1 });
+  assert.deepEqual(result.selection.valuationExcludedByReason, {
+    snippet_only: 1,
+    older_than_30_days: 1,
+    grade_not_reported: 1,
+    risky_payment_signal: 1,
+    seller_disclosed_risk: 1,
+  });
+});
+
+test("sold, reserved and removed observations stay out, without treating prose as verified stock", async () => {
+  const listings = [
+    record(1, { description: "Sold as seen. Not reserved." }),
+    record(2, { description: "Status: Verkauft." }),
+    record(3, { reportedAvailability: "reserved" }),
+    record(4, { description: "İlan yayından kaldırıldı.", reportedAvailability: "available" }),
+    record(5, { description: "Announce updated.", reportedAvailability: "available" }),
+    record(6, { description: "[Vendu]." }),
+  ];
+  const comparison = content(await call("compare_external_listings", group(listings)));
+  assert.equal(comparison.listings.length, 2);
+  assert.deepEqual(comparison.excludedByReason, { inactive_listing_notice: 4 });
+  assert.ok(comparison.listings.every((row) => row.inventoryVerified === false));
+  const analysis = content(await call("analyze_external_listings", { product: iphone, listings }));
+  assert.deepEqual(analysis.listings[3].availabilityEvidence, {
+    reported: "available",
+    inactiveNotices: ["removed"],
+    conflict: true,
+    independentlyVerified: false,
+  });
+});
+
+test("valuation does not pool different capacities when storage is not specified", async () => {
+  const product = { brand: "Apple", model: "iPhone 13 Pro" };
+  const small = [1, 2, 3].map((id) => record(id));
+  const large = [4, 5, 6].map((id) => record(id, { title: "iPhone 13 Pro 256 GB" }));
+  const ambiguous = record(7, { description: "Internal storage: 512 GB" });
+  const missing = record(8, { title: "iPhone 13 Pro" });
+  const result = content(
+    await call("calculate_market_value", {
+      ...group([...small, ...large, ambiguous, missing]),
+      product,
+    }),
+  );
+  assert.equal(result.status, "insufficient_comparable_data");
+  assert.deepEqual(result.comparableCounts, [3, 3]);
+  assert.deepEqual(result.selection.valuationExcludedByReason, {
+    capacity_not_reported_or_ambiguous: 2,
+  });
+  const result2 = content(
+    await call("calculate_market_value", {
+      ...group([...small, ...large, record(9), record(10)]),
+      product,
+    }),
+  );
+  assert.equal(result2.status, "asking_price_estimate");
+  assert.equal(result2.capacityGb, 128);
+  assert.equal(result2.sampleSize, 5);
+  assert.equal(result2.estimate, 10003);
+});
+
+test("recognized Android memory/storage shorthand does not turn RAM or a second model into extra storage", async () => {
+  const product = { brand: "Vivo", model: "X200 Pro", capacityGb: 512 };
+  for (const [title, description, status, signals] of [
+    ["Vivo X200Pro 16/512 Global", "", "match", [512]],
+    ["Vivo X200 Pro 16GB/512GB", "", "match", [512]],
+    ["Vivo X200 Pro 16+512 GB", "", "match", [512]],
+    ["Vivo X200 Pro", "RAM / ROM: 16/512", "match", [512]],
+    ["Vivo X200 Pro", "16/512 was written elsewhere.", "not_confirmed", []],
+    ["Vivo X200 Pro 16/512", "Storage: 256 GB", "not_confirmed", [256, 512]],
+    ["Vivo X200 Pro 16/256 / 512", "", "not_confirmed", []],
+    ["Vivo X200 Pro Mini 16/512", "", "not_confirmed", [512]],
+  ]) {
+    const result = content(
+      await call("validate_product_match", { product, listing: record(1, { title, description }) }),
+    );
+    assert.equal(result.status, status, title + description);
+    assert.deepEqual(result.capacitySignals, signals, title + description);
+  }
+  const ordinary = content(
+    await call("validate_product_match", {
+      product: iphone,
+      listing: record(1, { title: "iPhone 13 Pro 6/128" }),
+    }),
+  );
+  assert.equal(ordinary.status, "not_confirmed");
+});
+
+test("negated edition claims do not turn a China unit or non-global ROM into a global match", async () => {
+  const product = { brand: "Vivo", model: "X200 Pro", capacityGb: 512, variant: "global" };
+  const rows = content(
+    await call("analyze_external_listings", {
+      product,
+      listings: [
+        record(1, {
+          title: "Vivo X200 Pro 512 GB Not Global",
+          description: "Not Global Version. CN Version. No Funtouch OS. OriginOS.",
+        }),
+        record(2, {
+          title: "Vivo X200 Pro 512 GB",
+          description: "Global versiyon değil. CN Version. Global ROM yok.",
+        }),
+        record(3, {
+          title: "Vivo X200 Pro 512 GB",
+          description: "Version globale. Pas de ROM Chine. Funtouch OS.",
+        }),
+        record(4, { title: "Vivo X200 Pro 512 GB", description: "Global ROM. CN Version." }),
+      ],
+    }),
+  ).listings;
+  assert.deepEqual(
+    rows.map((row) => [row.match.status, row.match.observedVariant, row.match.rom.reported]),
+    [
+      ["not_confirmed", "china", "china"],
+      ["not_confirmed", "china", "unknown"],
+      ["match", "global", "global"],
+      ["not_confirmed", "china", "global"],
+    ],
+  );
+});
+
+test("PlayStation chassis and drive labels are cross-checked before matching hardware variants", async () => {
+  for (const [model, variant, title, description, expected, observed] of [
+    ["PS5", "original_disc", "Sony PS5 CFI-1216A", "", "match", "original_disc"],
+    [
+      "PS5",
+      "original_digital",
+      "Sony PS5 Digital Edition",
+      "Modell: CFI-1216B.",
+      "match",
+      "original_digital",
+    ],
+    ["PS5", "original_digital", "Sony PS5 Digital Edition CFI-1216A", "", "not_confirmed", null],
+    ["PS5 Slim", "slim_disc", "Sony PlayStation 5 CFI-2016A", "", "match", "slim_disc"],
+    ["PS5 Slim", "slim_digital", "Sony PlayStation 5 CFI-2116B", "", "match", "slim_digital"],
+    ["PS5 Slim", "slim_disc", "Sony PlayStation 5 Slim CFI-1216A", "", "not_confirmed", null],
+    ["PS5 Slim", undefined, "Sony PS5 Slim Disc Drive", "", "not_confirmed", null],
+    ["PS5 Slim", undefined, "Sony PlayStation 5 (Slim)", "", "match", null],
+    ["PS5 Slim", "slim_disc", "Sony PS5 CFI-2016A", "CFI-2116A.", "not_confirmed", "slim_disc"],
+    ["PS5", undefined, "Sony PlayStation 5 CFI-7021", "", "not_confirmed", null],
+    [
+      "PS5 Pro",
+      "pro_disc",
+      "Sony PlayStation 5 Pro CFI-7021 mit Laufwerk",
+      "",
+      "match",
+      "pro_disc",
+    ],
+    ["PS5 Pro", "pro_digital", "Sony PlayStation 5 Pro CFI-7021", "", "not_confirmed", null],
+    [
+      "PS5 Slim",
+      "slim_digital",
+      "Sony PlayStation 5 Slim CFI-2016B",
+      "Mit Laufwerk.",
+      "not_confirmed",
+      null,
+    ],
+  ]) {
+    const result = content(
+      await call("validate_product_match", {
+        product: { brand: "Sony", model, variant },
+        listing: record(1, { title, description }),
+      }),
+    );
+    assert.equal(result.status, expected, title + description);
+    assert.equal(result.observedVariant, observed, title + description);
+  }
+});
+
+test("desktop graphics-card memory is not system RAM, SSD capacity or laptop GPU inventory", async () => {
+  const product = { brand: "Nvidia", model: "RTX 4060 Ti", capacityGb: 16 };
+  for (const [title, description, status, signals] of [
+    ["NVIDIA RTX4060Ti 16 GB GDDR6", "PC with 32 GB RAM and 1 TB SSD.", "match", [16]],
+    ["NVIDIA RTX 4060 Ti", "Videospeicher: 16 GB. Arbeitsspeicher: 32 GB.", "match", [16]],
+    ["NVIDIA RTX 4060 Ti 8 GB GDDR6", "PC system RAM: 16 GB", "not_confirmed", [8]],
+    ["Gaming Laptop NVIDIA RTX 4060 Ti 16 GB", "", "not_confirmed", [16]],
+    ["NVIDIA RTX 4060 Ti", "32 GB RAM. 1 TB SSD.", "not_confirmed", []],
+    ["NVIDIA RTX 4060 Ti 8 GB", "VRAM: 16 GB.", "not_confirmed", [8, 16]],
+  ]) {
+    const result = content(
+      await call("validate_product_match", { product, listing: record(1, { title, description }) }),
+    );
+    assert.equal(result.status, status, title);
+    assert.deepEqual(result.capacitySignals, signals, title);
+    assert.equal(result.capacityKind, "graphics_memory");
+  }
+  const estimate = content(
+    await call("calculate_market_value", {
+      ...group(
+        [1, 2, 3, 4, 5, 6].map((id) =>
+          record(id, { title: "NVIDIA RTX 4060 Ti " + (id <= 3 ? "8 GB" : "16 GB") + " GDDR6" }),
+        ),
+      ),
+      product: { brand: "Nvidia", model: "RTX 4060 Ti" },
+    }),
+  );
+  assert.equal(estimate.status, "insufficient_comparable_data");
+  assert.deepEqual(estimate.comparableCounts, [3, 3]);
+});

@@ -26,6 +26,9 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
 <h1 id="heading">UcuzuBul · Listing results</h1>
 <p id="status" role="status">Waiting for the search result…</p>
 <p id="notice" class="muted">Prices are observations, not verified checkout quotes. Stock and seller identity are not verified.</p>
+<details id="exclusions" class="muted" hidden>
+<summary id="exclusions-label"></summary><ul id="exclusion-reasons"></ul>
+</details>
 <ul id="list" aria-label="Listings"></ul>
 <section id="coverage" hidden><h2 id="coverage-label">Source coverage</h2><ul id="sources"></ul></section>
 </main>
@@ -35,7 +38,8 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
   const host = window.parent;
   const get = (id) => document.getElementById(id);
   const status = get("status"), list = get("list"), sources = get("sources");
-  const coverage = get("coverage");
+  const coverage = get("coverage"), exclusions = get("exclusions");
+  const exclusionLabel = get("exclusions-label"), exclusionReasons = get("exclusion-reasons");
   const text = (value, size) => typeof value === "string" ? value.slice(0, size) : "";
   let ready = false, target = "*", origin = null, translated = false;
   let failed = false;
@@ -52,7 +56,7 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     if (ready) notify("ui/notifications/size-changed", {height:Math.ceil(document.documentElement.scrollHeight)});
   };
   const unavailable = () => {
-    list.replaceChildren(); sources.replaceChildren(); coverage.hidden = true;
+    list.replaceChildren(); sources.replaceChildren(); coverage.hidden = true; exclusions.hidden = true;
     status.textContent = pick("Sonuç kartı açılmadı. Sohbetteki metin sonucunu kullan.", "The result card is unavailable. Use the text result in the conversation.");
     layout();
   };
@@ -82,6 +86,34 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     if (data.origin === "chatgpt_web_research") get("heading").textContent = pick("UcuzuBul · İlan karşılaştırması","UcuzuBul · Listing comparison");
     const validRows = data.listings.slice(0,10).filter(row => row && !!text(row.title,200));
     const prefix = query ? query + " · " : "";
+    const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 12 ? v : 0;
+    const excluded = count(data.excluded) + count(data.rejected) + count(data.conflictingDuplicates);
+    exclusions.hidden = excluded === 0;
+    exclusions.open = false;
+    exclusionReasons.replaceChildren();
+    if (excluded > 0) {
+      exclusionLabel.textContent = excluded + pick(
+        " ilan karşılaştırma dışında kaldı", " listings were left out"
+      );
+      const reasons = {
+        product_match_not_confirmed: pick("Model veya varyant doğrulanamadı","Product or variant not confirmed"),
+        conflicting_condition: pick("Çelişen kondisyon beyanı","Conflicting condition claim"),
+        inactive_listing_notice: pick("Satılmış, ayrılmış veya kaldırılmış ilan","Sold, reserved or removed listing"),
+        condition_not_reported: pick("Kondisyon belirtilmedi","Condition not reported"),
+        different_condition: pick("Farklı kondisyon","Different condition"),
+        price_not_reported: pick("Fiyat belirtilmedi","Price not reported"),
+        different_currency: pick("Farklı para birimi","Different currency"),
+        country_not_reported: pick("Ülke belirtilmedi","Country not reported"),
+        different_country: pick("Farklı ülke","Different country"),
+        different_or_missing_grade: pick("Kozmetik durum farklı veya eksik","Different or missing cosmetic grade"),
+      };
+      for (const [key,label] of Object.entries(reasons)) {
+        const n = count(data.excludedByReason && data.excludedByReason[key]);
+        if (n) exclusionReasons.append(node("li",label + ": " + n));
+      }
+      if (count(data.rejected)) exclusionReasons.append(node("li",pick("Geçersiz veri: ","Rejected input: ") + data.rejected));
+      if (count(data.conflictingDuplicates)) exclusionReasons.append(node("li",pick("Çelişen tekrar: ","Conflicting repeat: ") + data.conflictingDuplicates));
+    }
     status.textContent = prefix + (data.status === "unavailable"
       ? pick("Kaynaklara ulaşılamadı.","Sources unavailable.")
       : validRows.length === 0
