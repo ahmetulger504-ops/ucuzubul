@@ -102,13 +102,33 @@ function identity(p: Product, row: Listing) {
     (brand === "apple" && /\b(?:iphone|ipad|macbook)\b/.test(model)) ||
     (brand === "sony" && /\bps5\b/.test(model));
   const capacitySignals = new Set<number>();
-  for (const m of (row.title + "\n" + row.description).matchAll(/\b(\d{1,5})\s*(gb|tb)\b/gi)) {
-    const before = fold(
-      (row.title + "\n" + row.description).slice(Math.max(0, m.index - 14), m.index),
-    );
-    const after = (row.title + "\n" + row.description).slice(m.index + m[0].length);
-    if (/\bram$/.test(before) || /^\s*(?:ram|bellek|ddr[345x]+)\b/i.test(after)) continue;
-    capacitySignals.add(Number(m[1]) * (m[2].toLowerCase() === "tb" ? 1024 : 1));
+  // Parse each field in isolation so a suffix at the start of the description
+  // cannot change the interpretation of a capacity in the title.
+  for (const field of [row.title, row.description]) {
+    const evidence = localized(field);
+    for (const hit of evidence.matchAll(
+      /(?<![\p{L}\d.,])(\d{1,5}(?:[.,]\d{1,3})?)\s*(gb|tb)\b/gu,
+    )) {
+      const before = evidence.slice(Math.max(0, hit.index - 45), hit.index);
+      const after = evidence.slice(hit.index + hit[0].length);
+      // Do not infer the meaning of two unlabeled capacities. Only exclude
+      // memory and external media when explicitly labeled next to the value.
+      if (
+        /\b(?:ram|vram|arbeitsspeicher|memoire vive|memoria ram|ddr[345]x?)\s*[:=]?\s*$/u.test(
+          before,
+        ) ||
+        /^\s*(?:ram|vram|arbeitsspeicher|memoire vive|memoria ram|ddr[345]x?)\b/u.test(after) ||
+        /\b(?:micro\s*sd|sd\s*karte|sd card|hafiza karti|carte sd|tarjeta sd|external ssd|externe ssd|harici ssd)\s*[:=]\s*$/u.test(
+          before,
+        ) ||
+        /^\s*(?:micro\s*sd|sd\s*karte|sd card|hafiza karti|carte sd|tarjeta sd|external ssd|externe ssd|harici ssd)\b/u.test(
+          after,
+        )
+      )
+        continue;
+      const gb = Number(hit[1].replace(",", ".")) * (hit[2] === "tb" ? 1024 : 1);
+      if (Number.isInteger(gb) && gb > 0) capacitySignals.add(gb);
+    }
   }
   const core = evaluateProductMatch(model, title, "");
   const incompatible =

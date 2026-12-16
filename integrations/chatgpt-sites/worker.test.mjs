@@ -318,3 +318,25 @@ test("compare card UI resource is discoverable and has comparison rows without n
   assert.equal(reply.result.structuredContent.listings[0].defects.reportedBatteryHealth, 86);
   assert.equal(mock.mock.callCount(), 0);
 });
+
+test("storage evidence distinguishes explicit memory, removable media and conflicting capacity", async () => {
+  for (const [title, description, capacityGb, status, signals] of [
+    ["iPhone 13 Pro 128 GB", "Arbeitsspeicher: 6 GB. SD card: 64 GB.", 128, "match", [128]],
+    ["iPhone 13 Pro", "6 GB RAM; 128 GB Speicher.", 128, "match", [128]],
+    ["iPhone 13 Pro", "128 GB microSD; Arbeitsspeicher: 6 GB", 128, "not_confirmed", []],
+    ["iPhone 13 Pro 128 GB", "256 GB interner Speicher.", 128, "not_confirmed", [128, 256]],
+    ["iPhone 13 Pro 128 GB", "RAM supports multitasking.", 128, "match", [128]],
+    ["iPhone 13 Pro", "Storage: 0,5 TB.", 512, "match", [512]],
+    ["iPhone 13 Pro", "Storage: 0.5 TB.", 5120, "not_confirmed", [512]],
+    ["iPhone 13 Pro", "6 GB / 128 GB", 128, "not_confirmed", [6, 128]],
+  ]) {
+    const data = content(
+      await call("validate_product_match", {
+        product: { ...iphone, capacityGb },
+        listing: record(1, { title, description }),
+      }),
+    );
+    assert.equal(data.status, status, description);
+    assert.deepEqual(data.capacitySignals, signals, description);
+  }
+});
