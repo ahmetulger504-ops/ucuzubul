@@ -326,8 +326,8 @@ test("storage evidence distinguishes explicit memory, removable media and confli
     ["iPhone 13 Pro", "128 GB microSD; Arbeitsspeicher: 6 GB", 128, "not_confirmed", []],
     ["iPhone 13 Pro 128 GB", "256 GB interner Speicher.", 128, "not_confirmed", [128, 256]],
     ["iPhone 13 Pro 128 GB", "RAM supports multitasking.", 128, "match", [128]],
-    ["iPhone 13 Pro", "Storage: 0,5 TB.", 512, "match", [512]],
-    ["iPhone 13 Pro", "Storage: 0.5 TB.", 5120, "not_confirmed", [512]],
+    ["iPhone 13 Pro", "Storage: 0,5 TB.", 500, "match", [500]],
+    ["iPhone 13 Pro", "Storage: 0.5 TB.", 512, "not_confirmed", [500]],
     ["iPhone 13 Pro", "6 GB / 128 GB", 128, "not_confirmed", [6, 128]],
   ]) {
     const data = content(

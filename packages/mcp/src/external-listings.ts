@@ -126,7 +126,10 @@ function identity(p: Product, row: Listing) {
         )
       )
         continue;
-      const gb = Number(hit[1].replace(",", ".")) * (hit[2] === "tb" ? 1024 : 1);
+      const value = Number(hit[1].replace(",", "."));
+      // Preserve whole-TB query compatibility; fractional TB in listing text
+      // follows the decimal storage convention (0.5 TB is 500 GB, not 512 GB).
+      const gb = value * (hit[2] === "tb" ? (Number.isInteger(value) ? 1024 : 1000) : 1);
       if (Number.isInteger(gb) && gb > 0) capacitySignals.add(gb);
     }
   }
