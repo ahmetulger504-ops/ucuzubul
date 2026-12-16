@@ -168,3 +168,35 @@ test("translation provides known phrases, preserves source and gives honest hand
   assert.equal(tx.phraseTranslations[0].translation, "Sadece elden teslim.");
   assert.equal(tx.original.description, "Nur Abholung. Keine Kratzer.");
 });
+
+test("localized phone spelling and console bundle still match; contradictory capacity fails", async () => {
+  const testPhone = content(
+    await call("validate_product_match", {
+      product: iphone,
+      listing: record(1, {
+        title: "I Phone 13 Pro 128 GB",
+        country: "DE",
+        description: "Ohne Kratzer.",
+      }),
+    }),
+  );
+  assert.equal(testPhone.status, "match");
+  const conflicting = content(
+    await call("validate_product_match", {
+      product: iphone,
+      listing: record(2, { country: "DE", description: "Speicher: 64 GB. Speicher: 128 GB." }),
+    }),
+  );
+  assert.equal(conflicting.status, "not_confirmed");
+  const testConsole = content(
+    await call("validate_product_match", {
+      product: { brand: "Sony", model: "PlayStation 5", capacityGb: 825 },
+      listing: record(3, {
+        title: "Sony PlayStation 5 PS5 Disc Edition 825GB CFI-1216A + Controller",
+        country: "DE",
+      }),
+    }),
+  );
+  assert.equal(testConsole.status, "match");
+  assert.equal(testConsole.observedVariant, "original_disc");
+});

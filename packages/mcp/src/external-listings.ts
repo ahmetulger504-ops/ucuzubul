@@ -87,24 +87,32 @@ const safeText = (s: string, max: number) => {
 const normalized = (s: string) =>
   fold(s)
     .replace(/\b(?:play station|playstation|ps)\s*5\b/g, "ps5")
+    .replace(/\bi\s+phone\b/g, "iphone")
     .replace(/\bx\s+200\b/g, "x200");
 function identity(p: Product, row: Listing) {
   const title = normalized(row.title);
+  const psDeviceTitle = normalized(
+    row.title.replace(
+      /[+]\s*(?:[12]\s*)?(?:controller|dualsense|kol)\s*(?:[+]\s*(?:ovp|box|kutu))?\s*$/iu,
+      "",
+    ),
+  );
+  const editionText = title + " " + normalized(row.description);
   const model = normalized(p.model);
   const brand = fold(p.brand);
   const inferredBrand =
     (brand === "apple" && /\b(?:iphone|ipad|macbook)\b/.test(model)) ||
     (brand === "sony" && /\bps5\b/.test(model));
   const capacitySignals = new Set<number>();
-  for (const m of (row.title + "\n" + row.description).matchAll(/\b(\d{2,5})\s*(gb|tb)\b/gi)) {
+  for (const m of (row.title + "\n" + row.description).matchAll(/\b(\d{1,5})\s*(gb|tb)\b/gi)) {
     const before = fold(
       (row.title + "\n" + row.description).slice(Math.max(0, m.index - 14), m.index),
     );
     const after = (row.title + "\n" + row.description).slice(m.index + m[0].length);
-    if (/\bram$/.test(before) || /^\s*(?:ram|bellek)\b/i.test(after)) continue;
+    if (/\bram$/.test(before) || /^\s*(?:ram|bellek|ddr[345x]+)\b/i.test(after)) continue;
     capacitySignals.add(Number(m[1]) * (m[2].toLowerCase() === "tb" ? 1024 : 1));
   }
-  const core = evaluateProductMatch(p.model, row.title, "");
+  const core = evaluateProductMatch(model, title, "");
   const incompatible =
     /\b(?:only|ersatzteile|defekt als teile|nur verpackung|nur controller|sadece kol|sadece oyun)\b/.test(
       title,
@@ -119,7 +127,7 @@ function identity(p: Product, row: Listing) {
       : null;
   const psVariant = /\bslim\b/.test(title)
     ? "slim"
-    : /\bcfi 1\d{3}[ab]?\b/.test(title)
+    : /\bcfi 1\d{3}[ab]?\b/.test(editionText)
       ? "original"
       : null;
   const psDrive = /\b(?:digital|disksiz|dijital)\b|\bcfi \d{4}b\b/.test(title)
@@ -136,9 +144,12 @@ function identity(p: Product, row: Listing) {
     model === "ps5"
       ? /\bps5\b/.test(title) &&
         !/\b(?:controller|dualsense|oyun|game|kutu|stand|dock)\b/.test(
-          title.replace(/\b(?:oyun konsolu|game console|ve dualsense|with dualsense)\b/g, ""),
+          psDeviceTitle.replace(
+            /\b(?:oyun konsolu|game console|ve dualsense|with dualsense)\b/g,
+            "",
+          ),
         )
-      : matchesExactDeviceTitle(p.model, row.title) &&
+      : matchesExactDeviceTitle(model, title) &&
         core.matched &&
         !core.rejectedReason &&
         !(core.mismatchReasons ?? []).some(
@@ -230,14 +241,20 @@ function defects(row: Listing) {
     row.country as Parameters<typeof detectDefects>[1],
   );
   const remarks = [];
+  if (
+    row.country === "DE" &&
+    /\brückseite\b[^.!?]{0,48}\b(?:gesprungen|gebrochen)\b/iu.test(row.description) &&
+    !/\b(?:nicht|nie)\s+(?:gesprungen|gebrochen)\b/iu.test(row.description)
+  )
+    remarks.push("rear_damage_mentioned");
   const battery =
     /(?:pil sa[gğ]l[ıi][gğ][ıi]|battery health|akkukapazität)\D{0,20}(\d{2,3})\s*%|(?:pil sa[gğ]l[ıi][gğ][ıi]|battery health|akkukapazität)\s*%\s*(\d{2,3})/i.exec(
       row.description,
     );
   const batteryPct = battery ? Number(battery[1] || battery[2]) : null;
   if (
-    /\b(?:stick drift|analog kaymas[ıi]|kol kaymas[ıi])\b/i.test(row.description) &&
-    !/\b(?:no|kein)\s+stick drift\b|(?:stick drift|analog kaymas[ıi])\s+(?:yok|yoktur)\b/i.test(
+    /\b(?:stick[ -]?drift|analog kaymas[ıi]|kol kaymas[ıi])\b/i.test(row.description) &&
+    !/\b(?:no|kein|ohne)\s+stick[ -]?drift\b|(?:stick[ -]?drift|analog kaymas[ıi])\s+(?:yok|yoktur)\b/i.test(
       row.description,
     )
   )

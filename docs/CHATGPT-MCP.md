@@ -15,9 +15,10 @@ node packages/mcp/dist/cli.js --chatgpt --http
 HTTP defaults to loopback, port 3100, route `/mcp`. Without `--chatgpt`, the
 legacy UcuzuBul MCP interface is unchanged. Do not publicly expose the local
 catalog, stored snapshots, operator environment variables or local model. The
-ChatGPT profile has exactly eight read-only tools: `search_products`,
+ChatGPT profile retains these eight original read-only tools: `search_products`,
 `compare_products`, `verify_listing`, `analyze_listing`, `translate_listing`,
 `get_price_history`, `get_supported_marketplaces`, `get_search_diagnostics`.
+It also registers the six new analysis tools below, with fourteen tools in total.
 There are no purchasing, message-sending, or tracker mutation tools.
 
 - A configured `UCUZUBUL_CATALOG_FILE` enables an explicitly supplied local
