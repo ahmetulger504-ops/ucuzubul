@@ -1,0 +1,55 @@
+name: Publish approved ChatGPT preview
+on:
+  push:
+    branches: ["release/chatgpt-preview-1"]
+    paths: [".github/workflows/publish-chatgpt-preview-1.yml"]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency: ucuzubul-chatgpt-preview-1
+
+jobs:
+  publish:
+    if: github.repository == 'ahmetulger504-ops/ucuzubul' && github.ref == 'refs/heads/release/chatgpt-preview-1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ahmetulger504-ops/ucuzubul
+      TARGET: 23e7d824b8e99c5ad2b52b566027ad22e3819e3a
+      TAG: v0.3.0-chatgpt-preview.1
+    steps:
+      - name: Verify tested release commit and publish prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/49661432106" \
+            | jq -e --arg sha "$TARGET" '.head_sha == $sha and .conclusion == "success" and .name == "CI"' >/dev/null
+          test "$(gh api "repos/$REPO/git/ref/heads/feat/chatgpt-ucuzubul-mcp" --jq .object.sha)" = "$TARGET"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release already exists. Not overwriting."
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/ucuzubul-release.md" <<'EOF'
+          ## ChatGPT MCP ön izlemesi
+
+          - ChatGPT ile salt okunur MCP bağlantısı. Sekiz araç yerel MCP üzerinden test edildi.
+          - ChatGPT Sites pilotunda arama, desteklenen pazaryerleri ve tanılama araçları çağrıldı. Kişiye özel test sitesi bu sürümün herkese açık demosu değildir.
+          - Satın alma ve satıcıya mesaj gönderme kapalıdır.
+          - **Sınırlamalar:** Canlı ikinci el ilan araması henüz doğrulanmadı (0/3). Gemma 4:12B ve ChatGPT içindeki ürün kartı gösterimi uçtan uca doğrulanmadı.
+          - RC2, main dalı ve mevcut GitHub Pages demosu değişmedi.
+
+          [Kurulum ve kapsam](https://github.com/ahmetulger504-ops/ucuzubul/blob/23e7d824b8e99c5ad2b52b566027ad22e3819e3a/docs/CHATGPT-MCP.md) · [Başarılı CI](https://github.com/ahmetulger504-ops/ucuzubul/actions/runs/49661432106)
+
+          ## English
+
+          Read-only ChatGPT MCP integration preview. Eight tools tested locally and three tools invoked through the private Sites pilot. Live second-hand discovery remains unverified; local Gemma and widget rendering in ChatGPT were not verified end to end. Not a stable release. No purchases or outbound seller messages.
+          EOF
+          gh release create "$TAG" --repo "$REPO" --target "$TARGET" \
+            --title "UcuzuBul AI v0.3.0 — ChatGPT MCP Preview 1" \
+            --prerelease --latest=false --notes-file "$RUNNER_TEMP/ucuzubul-release.md"
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+          gh release view "$TAG" --repo "$REPO" --json isDraft,isPrerelease,url \
+            --jq 'select(.isDraft == false and .isPrerelease == true) | .url'
