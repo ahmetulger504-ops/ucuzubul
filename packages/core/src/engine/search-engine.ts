@@ -11,7 +11,7 @@ import { TokenBucketRateLimiter } from "../resilience/rate-limiter.js";
 import { CircuitBreaker, ConcurrencyLimiter, withRetryAndTimeout } from "../resilience/retry.js";
 import { toSafeError } from "../security/secrets.js";
 import { sanitizeExternalUrl } from "../security/url-guard.js";
-import { foldTurkish, trLower } from "../text/turkish.js";
+import { trLower } from "../text/turkish.js";
 import {
   ALL_MARKETPLACE_SOURCES,
   SOURCE_DOMAIN,
@@ -190,7 +190,7 @@ export class MarketplaceSearchEngine {
       ];
     });
 
-    // Prioritize priced listings and higher match/price confidence before repost deduplication
+    // Prioritize priced listings and higher match/price confidence
     normalizedAll.sort((a, b) => {
       const aPriced = a.priceTL !== null || a.originalPrice ? 0 : 1;
       const bPriced = b.priceTL !== null || b.originalPrice ? 0 : 1;
@@ -198,23 +198,8 @@ export class MarketplaceSearchEngine {
       return b.matchScore - a.matchScore;
     });
 
-    // Suppress identical same-source reposts (same normalized title + exact TRY price)
-    const seenSignatures = new Set<string>();
-    const normalized: Listing[] = [];
-    for (const item of normalizedAll) {
-      if (item.priceTL !== null) {
-        const sig = `${item.source}:${foldTurkish(item.title).replace(/\s+/g, " ").trim()}:${item.priceTL}`;
-        if (seenSignatures.has(sig)) {
-          duplicatesRemoved += 1;
-          continue;
-        }
-        seenSignatures.add(sig);
-      }
-      normalized.push(item);
-    }
-
     return {
-      listings: normalized.slice(0, limit),
+      listings: normalizedAll.slice(0, limit),
       duplicatesRemoved,
     };
   }
@@ -499,11 +484,37 @@ export class MarketplaceSearchEngine {
       };
     });
 
+    // Merge results only when their already-validated canonical listing URLs agree.
+    // Similar titles or identical prices across marketplaces do not prove a cross-post.
+    const seenAcrossSources = new Set<string>();
+    const uniqueResults = results.map((result): SourceResult => {
+      const listings = result.listings.filter((item) => {
+        if (seenAcrossSources.has(item.canonicalUrl)) return false;
+        seenAcrossSources.add(item.canonicalUrl);
+        return true;
+      });
+      const removed = result.listings.length - listings.length;
+      if (removed === 0) return result;
+      return {
+        ...result,
+        listings,
+        ...(result.telemetry
+          ? {
+              telemetry: {
+                ...result.telemetry,
+                filteredCount: listings.length,
+                duplicatesRemoved: (result.telemetry.duplicatesRemoved ?? 0) + removed,
+              },
+            }
+          : {}),
+      };
+    });
+
     const estimatedLegacyApiCalls = sources.length * LEGACY_VARIANTS_PER_SOURCE;
     return {
       query,
       country: region,
-      results,
+      results: uniqueResults,
       status: results.every((r) => r.error && r.listings.length === 0)
         ? "unavailable"
         : results.some((r) => r.error)

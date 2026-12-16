@@ -11,6 +11,8 @@ import {
   TokenBucketRateLimiter,
 } from "@ucuzubul/core";
 import { createUcuzuBulMcpServer, type UcuzuBulMcpDependencies } from "./server.js";
+import { createUcuzuBulChatGptMcpServer } from "./chatgpt-tools.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 /**
  * Starts the UcuzuBul MCP server over stdio (Claude Desktop, Codex, Cursor, Gemini CLI).
@@ -29,9 +31,20 @@ export async function startStdioMcpServer(deps?: UcuzuBulMcpDependencies): Promi
   console.error("[ucuzubul-mcp] Ready on stdio transport");
 }
 
+/** Starts only the operator's read-only UcuzuBul ChatGPT tools. */
+export async function startChatGptStdioServer(
+  options?: Parameters<typeof createUcuzuBulChatGptMcpServer>[0],
+): Promise<void> {
+  const server = createUcuzuBulChatGptMcpServer(options);
+  await server.connect(new StdioServerTransport());
+  console.error("[ucuzubul-chatgpt] Ready on read-only stdio transport");
+}
+
 export interface HttpMcpServerOptions {
   port?: number;
   host?: string;
+  /** Dedicated surface; do not expose legacy tracker writes on a ChatGPT connection. */
+  serverFactory?: () => McpServer;
   deps?: UcuzuBulMcpDependencies;
   authToken?: string;
   allowedOrigin?: string;
@@ -58,18 +71,21 @@ export async function startHttpMcpServer(options?: HttpMcpServerOptions) {
   if (!["127.0.0.1", "::1", "localhost"].includes(host) && !token) {
     throw new Error("UCUZUBUL_MCP_TOKEN is required for non-loopback HTTP binding.");
   }
-  const sharedDeps = {
-    ...options?.deps,
-    engine:
-      options?.deps?.engine ?? new MarketplaceSearchEngine({ provider: options?.deps?.provider }),
-    tracker:
-      options?.deps?.tracker ??
-      new PriceTracker(
-        new JsonFileTrackerStore(
-          process.env.UCUZUBUL_TRACKER_FILE || ".ucuzubul/mcp-http-tracker.json",
-        ),
-      ),
-  };
+  const sharedDeps = options?.serverFactory
+    ? undefined
+    : {
+        ...options?.deps,
+        engine:
+          options?.deps?.engine ??
+          new MarketplaceSearchEngine({ provider: options?.deps?.provider }),
+        tracker:
+          options?.deps?.tracker ??
+          new PriceTracker(
+            new JsonFileTrackerStore(
+              process.env.UCUZUBUL_TRACKER_FILE || ".ucuzubul/mcp-http-tracker.json",
+            ),
+          ),
+      };
   const limiter = new TokenBucketRateLimiter({
     capacity: options?.rateLimitCapacity ?? 20,
     refillPerSecond: options?.rateLimitRefillPerSecond ?? 5,
@@ -192,7 +208,7 @@ export async function startHttpMcpServer(options?: HttpMcpServerOptions) {
           reject(400, "Initialize an MCP session first");
           return;
         }
-        const server = createUcuzuBulMcpServer(sharedDeps);
+        const server = options?.serverFactory?.() ?? createUcuzuBulMcpServer(sharedDeps);
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (sid) => {
@@ -248,13 +264,16 @@ const isMain =
 
 if (isMain) {
   const useHttp = process.argv.includes("--http");
+  const forChatGpt = process.argv.includes("--chatgpt");
   if (useHttp) {
-    startHttpMcpServer().catch((err) => {
+    startHttpMcpServer(
+      forChatGpt ? { serverFactory: () => createUcuzuBulChatGptMcpServer() } : undefined,
+    ).catch((err) => {
       console.error("[ucuzubul-mcp] Failed to start HTTP server:", err);
       process.exit(1);
     });
   } else {
-    startStdioMcpServer().catch((err) => {
+    (forChatGpt ? startChatGptStdioServer() : startStdioMcpServer()).catch((err) => {
       console.error("[ucuzubul-mcp] Failed to start stdio server:", err);
       process.exit(1);
     });
