@@ -98,6 +98,22 @@ const VARIANT_MODIFIERS: readonly string[] = [
   "5g",
 ];
 
+// Normalize bounded model suffixes without turning e.g. ProMax into Pro.
+export function normalizeModelSpelling(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/\bi[\s-]*phone[\s-]*(?=\d)/giu, "iphone ")
+    .replace(/\bi[\s-]+phone\b/giu, "iphone")
+    .replace(/\bx[\s-]+(?=\d{3}(?:\b|pro|ultra|mini))/giu, "x")
+    .replace(/\b(rtx|gtx|rx|wh|wf|mx|eos|dji)[\s-]*(?=\d)/giu, "$1 ")
+    .replace(
+      /(\d)[\s-]*(pro[\s-]*max|pro[\s-]*mini|pro|ultra|plus|mini|slim|lite|super|ti|fe|oled|max)\b/giu,
+      (_, digit: string, suffix: string) =>
+        `${digit} ${suffix.replace(/pro[\s-]*(max|mini)/iu, "pro $1")}`,
+    )
+    .replace(/\bpro[\s-]*(max|mini)\b/giu, "pro $1");
+}
+
 /**
  * For ambiguous popular device queries, verify identity from the title rather
  * than counting compatibility text or description keywords as an exact hit.
@@ -105,7 +121,7 @@ const VARIANT_MODIFIERS: readonly string[] = [
  */
 export function matchesExactDeviceTitle(query: string, title: string): boolean {
   const normalize = (value: string) =>
-    foldTurkish(value)
+    foldTurkish(normalizeModelSpelling(value))
       .replace(/[^a-z0-9]+/g, " ")
       .trim();
   const wanted = normalize(query);
@@ -158,7 +174,8 @@ export function evaluateProductMatch(
   description: string,
 ): ProductMatchResult {
   // Match compact and spaced storage notation equally (128GB / 128 GB).
-  const normalizeUnits = (text: string) => text.replace(/(\d)\s+(gb|tb)\b/gi, "$1$2");
+  const normalizeUnits = (text: string) =>
+    normalizeModelSpelling(text).replace(/(\d)\s+(gb|tb)\b/gi, "$1$2");
   query = normalizeUnits(query);
   title = normalizeUnits(title);
   description = normalizeUnits(description);

@@ -4,9 +4,15 @@ import {
   externalSchemas,
   runExternal,
 } from "../../packages/mcp/src/external-listings.ts";
+import {
+  UCUZUBUL_CHATGPT_WIDGET_META,
+  UCUZUBUL_CHATGPT_WIDGET_URI,
+  widgetResource,
+} from "../../packages/mcp/src/chatgpt-widget.ts";
+import { sanitizeUntrustedText } from "../../packages/core/src/external-analysis.ts";
 import { discoverMarketplaces } from "../../packages/core/src/commerce/index.ts";
 const endpoint = "https://www.pricelists.org/api/agent/v1/search";
-const models = ["Vivo X200 Pro 512 GB", "iPhone 13 Pro 128 GB", "PlayStation 5"];
+const modelPattern = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} .()_+–-]{1,119}$/u;
 const terms = {
   TR: "ikinci el",
   DE: "gebraucht",
@@ -32,13 +38,19 @@ const def = (name, description, inputSchema, openWorldHint = false) => ({
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint },
 });
 const tools = [
-  ...Object.entries(externalSchemas).map(([name, spec]) =>
-    def(name, externalDescriptions[name], z.toJSONSchema(spec, { io: "input" })),
-  ),
+  ...Object.entries(externalSchemas).map(([name, spec]) => ({
+    ...def(name, externalDescriptions[name], z.toJSONSchema(spec, { io: "input" })),
+    ...(name === "compare_external_listings" || name === "rank_listings"
+      ? { _meta: UCUZUBUL_CHATGPT_WIDGET_META }
+      : {}),
+  })),
   def(
     "search_products",
-    "Check Pricelists for one supported exact product and destination. Returns search diagnostics, not verified offers.",
-    schema({ model: choice(models), country: choice(countries) }),
+    "Check the provider for a short product/model name and a supported destination. Do not include personal data. Returns unverified search diagnostics only; use web research and the external listing tools for comparisons.",
+    schema({
+      model: { type: "string", minLength: 2, maxLength: 120, pattern: modelPattern.source },
+      country: choice(countries),
+    }),
     true,
   ),
   def(
@@ -54,7 +66,7 @@ const tools = [
 ];
 const info = {
   sources: ["Pricelists authorized anonymous product API"],
-  models,
+  searchScope: "general_product_query_unverified_candidates_only",
   countries,
   verifiedOffersAvailable: false,
   localOrPrivateAccess: false,
@@ -147,10 +159,18 @@ async function rpc(request) {
   if (msg.method === "server/discover")
     return result({
       supportedVersions: ["2026-07-28"],
-      capabilities: { tools: {} },
+      capabilities: { tools: {}, resources: {} },
       serverInfo: { name: "ucuzubul-sites", version: "0.2.0" },
     });
   if (msg.method === "tools/list") return result({ tools });
+  if (msg.method === "resources/list") {
+    const { uri, mimeType } = widgetResource();
+    return result({ resources: [{ uri, mimeType, name: "UcuzuBul listing comparison" }] });
+  }
+  if (msg.method === "resources/read")
+    return msg.params?.uri === UCUZUBUL_CHATGPT_WIDGET_URI
+      ? result({ contents: [widgetResource()] })
+      : error(-32602, "Unknown resource");
   if (msg.method !== "tools/call") return error(-32601, "Method not found");
   const name = msg.params?.name;
   const args = msg.params?.arguments === undefined ? {} : msg.params.arguments;
@@ -173,7 +193,11 @@ async function rpc(request) {
   if (
     name === "search_products" &&
     Object.keys(args).length === 2 &&
-    models.includes(args.model) &&
+    typeof args.model === "string" &&
+    modelPattern.test(args.model) &&
+    /\p{L}/u.test(args.model) &&
+    !/\d{7,}/.test(args.model) &&
+    !sanitizeUntrustedText(args.model, 120).trust.injectionDetected &&
     countries.includes(args.country)
   )
     return tool(await search(args));

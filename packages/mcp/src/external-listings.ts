@@ -3,6 +3,7 @@ import {
   detectDefects,
   evaluateProductMatch,
   matchesExactDeviceTitle,
+  normalizeModelSpelling,
   sanitizeUntrustedText,
 } from "@ucuzubul/core/external-analysis";
 
@@ -85,10 +86,7 @@ const safeText = (s: string, max: number) => {
   return out.trust.injectionDetected ? "" : out.text;
 };
 const normalized = (s: string) =>
-  fold(s)
-    .replace(/\b(?:play station|playstation|ps)\s*5\b/g, "ps5")
-    .replace(/\bi\s+phone\b/g, "iphone")
-    .replace(/\bx\s+200\b/g, "x200");
+  fold(normalizeModelSpelling(s)).replace(/\b(?:play station|playstation|ps)\s*5\b/g, "ps5");
 function identity(p: Product, row: Listing) {
   const title = normalized(row.title);
   const psDeviceTitle = normalized(
@@ -120,11 +118,7 @@ function identity(p: Product, row: Listing) {
     (model === "ps5" && /\bps5 pro\b/.test(title)) ||
     (model.includes("iphone 13 pro") && !model.includes("pro max") && /\bpro max\b/.test(title)) ||
     (model.includes("x200 pro") && !model.includes("pro mini") && /\bpro mini\b/.test(title));
-  const variant = /\b(?:cn|china|cin|chinese)(?: version| versiyon| rom)?\b/.test(title)
-    ? "china"
-    : /\bglobal\b/.test(title)
-      ? "global"
-      : null;
+  const { variant, rom } = editions(row.title, row.description, brand);
   const psVariant = /\bslim\b/.test(title)
     ? "slim"
     : /\bcfi 1\d{3}[ab]?\b/.test(editionText)
@@ -167,7 +161,7 @@ function identity(p: Product, row: Listing) {
           : "mismatch_or_ambiguous",
     variant: !p.variant
       ? "not_requested"
-      : phrase(title, fold(p.variant)) || fold(observedVariant ?? "") === fold(p.variant)
+      : matchesVariant(p.variant, title, observedVariant, rom)
         ? "match"
         : "not_confirmed",
   };
@@ -182,6 +176,7 @@ function identity(p: Product, row: Listing) {
     checks,
     capacitySignals: [...capacitySignals],
     observedVariant,
+    rom,
   };
 }
 
@@ -235,6 +230,149 @@ function translateObservedPhrases(description: string, target: "tr" | "en") {
       return hit ? [{ original: part, translation: hit[target === "tr" ? 1 : 2] }] : [];
     });
 }
+const localized = (s: string) =>
+  s.normalize("NFKD").toLowerCase().replace(/ı/g, "i").replace(/\p{M}/gu, "");
+const explicitBattery =
+  /\b(?:pil\s+sagligi|battery\s+(?:health|condition)|akku[\s-]*(?:zustand|gesundheit|kapazitat)|batteriezustand|maximum\s+capacity|etat\s+de\s+la\s+batterie|salud\s+de\s+(?:la\s+)?bateria)\b[\s:=~-]*(?:liegt\s+bei\s+|ist\s+|is\s+|bei\s+)?(?:([0-9]{1,3})\s*%|%\s*([0-9]{1,3}))(?![\d.,]\d)/gu;
+function batteryHealth(description: string) {
+  const body = localized(description);
+  const values = new Set<number>();
+  for (const match of body.matchAll(explicitBattery)) {
+    const value = Number(match[1] ?? match[2]);
+    const prefix = body.slice(Math.max(0, match.index - 18), match.index);
+    if (value <= 100 && !/\b(?:nicht|not|kein)\s+$/.test(prefix)) values.add(value);
+  }
+  // Bare “Akku: 86 %” is common shorthand, but not when clearly describing charge.
+  if (!values.size)
+    for (const clause of body.split(/[;\n!?]|\.(?!\d)/u)) {
+      if (/\b(?:geladen|ladung|ladestand|auflad|charge|aufgeladen|restakku)\b/.test(clause))
+        continue;
+      const match = /(?:^|[\s,(])akku\s*[:=]?\s*([0-9]{1,3})\s*%(?![\d.,]\d)/u.exec(clause);
+      if (match && Number(match[1]) <= 100) values.add(Number(match[1]));
+    }
+  return { value: values.size === 1 ? [...values][0] : null, conflicting: values.size > 1 };
+}
+function editions(title: string, body: string, brand: string) {
+  const t = fold(title);
+  const d = fold(body);
+  const vendorUsesEditions =
+    /^(?:vivo|oppo|xiaomi|redmi|oneplus|realme|iqoo|honor|huawei|poco)$/.test(brand);
+  const china =
+    /\b(?:cn|china|cin|chinese) (?:version|versiyon(?:u)?|edition|variant|variante|modell|model(?:i)?|gerat)\b|\b(?:chinesische[rs]?|chinesisch) (?:version|modell|gerat)\b/u;
+  const global =
+    /\b(?:global|international(?:e[rs]?)?|weltweit) (?:version|versiyon(?:u)?|edition|variant|variante|modell|model(?:i)?|gerat)\b/u;
+  const all = t + " " + d;
+  const cn = china.test(all) || (vendorUsesEditions && /\bcn\b(?! rom)/.test(t));
+  const gl =
+    global.test(all) || (vendorUsesEditions && /\bglobal\b(?! rom| firmware| flash)/.test(t));
+  const chinaRom =
+    /\b(?:cn|china|cin|chinese|chinesisches|originos) (?:stock )?(?:rom|firmware)\b|\b(?:rom|firmware) (?:cn|china|cin|chinese)\b/.test(
+      all,
+    ) || /\boriginos\b/.test(all);
+  const globalRom =
+    /\b(?:global|international|funtouch(?: os)?) (?:stock )?(?:rom|firmware)\b|\b(?:rom|firmware) (?:global|international)\b|\bfuntouch(?: os)?\b/.test(
+      all,
+    );
+  const flashed = /\b(?:geflasht|flashed|custom rom|rom yuklu|rom yuklenmis)\b/.test(all);
+  return {
+    variant: cn && gl ? null : cn ? "china" : gl ? "global" : null,
+    rom: {
+      reported:
+        chinaRom && globalRom
+          ? "conflicting"
+          : chinaRom
+            ? "china"
+            : globalRom
+              ? "global"
+              : "unknown",
+      hardwareConflict: cn && gl,
+      modifiedOrCrossRegion: flashed || (cn && globalRom) || (gl && chinaRom),
+    },
+  };
+}
+function matchesVariant(
+  request: string,
+  title: string,
+  observed: string | null,
+  rom: ReturnType<typeof editions>["rom"],
+) {
+  const value = fold(request);
+  if (/^(?:cn|china|cin|chinese)(?: version| versiyon)?$/.test(value)) return observed === "china";
+  if (/^(?:global|international)(?: version| versiyon)?$/.test(value)) return observed === "global";
+  if (/^(?:cn|china|cin|chinese) (?:rom|firmware)$/.test(value)) return rom.reported === "china";
+  if (/^(?:global|international) (?:rom|firmware)$/.test(value)) return rom.reported === "global";
+  return fold(observed ?? "") === value || phrase(title, value);
+}
+function transactionSignals(description: string) {
+  const s = localized(description);
+  const shippingDenied =
+    /\b(?:kein(?:e[rsn]?)?\s+versand|versand\s+(?:nicht\s+moglich|ausgeschlossen)|no shipping|does not ship|kargo\s+(?:yok|yapilmaz)|kargolamiyorum|pas d['’]envoi|no se envia|sin envio)\b/u.test(
+      s,
+    );
+  const pickupOnly =
+    /\b(?:nur (?:selbst)?abholung|pickup only|collection only|sadece elden(?: teslim)?|yalnizca elden(?: teslim)?|solo recogida|remise en main propre uniquement)\b/u.test(
+      s,
+    );
+  const shipping =
+    /\b(?:versand (?:moglich|gegen|per|inklusive)|shipping (?:available|included)|can ship|kargo(?:yla| ile)|kargo (?:var|olur|yapilir|dahil)|envoi possible|envio disponible|se envia)\b/u.test(
+      s,
+    );
+  const pickupDenied =
+    /\b(?:keine? abholung|no pickup|no collection|elden teslim (?:yok|olmaz)|pas de remise en main propre|no (?:hay )?recogida)\b/u.test(
+      s,
+    );
+  const pickup =
+    /\b(?:abholung|pick[ -]?up|collection in person|elden teslim|remise en main propre|recogida)\b/u.test(
+      s,
+    );
+  const paymentRisks = new Set<string>();
+  for (const clause of s.split(/[;\n.!?]+/u)) {
+    if (
+      /\b(?:kein(?:e[rsn]?)?|no|not|pas de|sin)\s+(?:(?:paypal|payment by)\s+)?(?:friends|freunde|vorkasse|prepayment|bank transfer|gift cards?|crypto|krypto|uberweisung)\b|\b(?:friends|freunde|havale|eft|vorkasse|uberweisung)\b[^,]{0,20}\b(?:yok|kabul edilmez|ausgeschlossen|nicht akzeptiert)\b/u.test(
+        clause,
+      )
+    )
+      continue;
+    if (
+      /\b(?:paypal.{0,24}(?:friends(?: and family)?|freunde|familie)|(?:friends and family|freunde und familie))\b/u.test(
+        clause,
+      )
+    )
+      paymentRisks.add("paypal_friends_and_family");
+    if (
+      /\b(?:nur (?:per )?(?:vorkasse|uberweisung)|uberweisung (?:im voraus|ausschliesslich)|vorkasse|upfront (?:bank )?transfer|bank transfer only|(?:sadece|yalnizca) (?:havale|eft|iban)|(?:havale|eft) (?:sart|zorunlu)|virement uniquement|solo transferencia)\b/u.test(
+        clause,
+      )
+    )
+      paymentRisks.add("unprotected_or_upfront_transfer");
+    if (
+      /\b(?:nur|only|sadece|uniquement|solo)(?: per| via| by| mit| en)? (?:krypto|crypto|bitcoin|gift cards?|hediye karti|gutscheine?|cartes? cadeaux|tarjetas? regalo)\b/u.test(
+        clause,
+      )
+    )
+      paymentRisks.add("irreversible_payment_requested");
+    if (
+      /\b(?:pay outside (?:the )?platform|zahlung ausserhalb|plattform umgehen|platform disindan odeme|uygulama disi odeme|paiement hors plateforme|pago fuera de la plataforma)\b/u.test(
+        clause,
+      )
+    )
+      paymentRisks.add("off_platform_payment");
+  }
+  return {
+    shipping:
+      shipping && (shippingDenied || pickupOnly)
+        ? "conflicting"
+        : shippingDenied || pickupOnly
+          ? "unavailable"
+          : shipping
+            ? "available"
+            : "unknown",
+    pickup: pickupDenied ? "unavailable" : pickup ? "available" : "unknown",
+    paymentRisks: [...paymentRisks],
+    sellerReported: true,
+  };
+}
+
 function defects(row: Listing) {
   const analysis = detectDefects(
     row.description,
@@ -242,16 +380,17 @@ function defects(row: Listing) {
   );
   const remarks = [];
   if (
-    row.country === "DE" &&
-    /\brückseite\b[^.!?]{0,48}\b(?:gesprungen|gebrochen)\b/iu.test(row.description) &&
-    !/\b(?:nicht|nie)\s+(?:gesprungen|gebrochen)\b/iu.test(row.description)
+    /\brückseite\b[^.!?]{0,30}\b(?:gesprungen|gebrochen)\b/iu.test(row.description) &&
+    !/\brückseite\b[^.!?]{0,30}\b(?:nicht|nie)\s+(?:gesprungen|gebrochen)\b/iu.test(row.description)
   )
     remarks.push("rear_damage_mentioned");
-  const battery =
-    /(?:pil sa[gğ]l[ıi][gğ][ıi]|battery health|akkukapazität)\D{0,20}(\d{2,3})\s*%|(?:pil sa[gğ]l[ıi][gğ][ıi]|battery health|akkukapazität)\s*%\s*(\d{2,3})/i.exec(
-      row.description,
-    );
-  const batteryPct = battery ? Number(battery[1] || battery[2]) : null;
+  if (
+    /\b(?:ecran (?:est )?(?:fissure|casse)|pantalla (?:esta )?(?:rota|agrietada))\b/u.test(
+      localized(row.description),
+    )
+  )
+    remarks.push("screen_damage_mentioned");
+  const battery = batteryHealth(row.description);
   if (
     /\b(?:stick[ -]?drift|analog kaymas[ıi]|kol kaymas[ıi])\b/i.test(row.description) &&
     !/\b(?:no|kein|ohne)\s+stick[ -]?drift\b|(?:stick[ -]?drift|analog kaymas[ıi])\s+(?:yok|yoktur)\b/i.test(
@@ -265,8 +404,8 @@ function defects(row: Listing) {
     )
   )
     remarks.push("missing_accessory_or_document");
-  if (batteryPct !== null && batteryPct >= 0 && batteryPct < 80)
-    remarks.push("low_reported_battery_health");
+  if (battery.value !== null && battery.value < 80) remarks.push("low_reported_battery_health");
+  if (battery.conflicting) remarks.push("conflicting_battery_health_claims");
   return {
     status: analysis.hasDefect || remarks.length ? "seller_text_signals" : "no_clear_signal",
     matches: analysis.matchedTerms,
@@ -274,7 +413,7 @@ function defects(row: Listing) {
     warningTerms: analysis.warningTerms,
     severity: analysis.severity,
     remarks,
-    reportedBatteryHealth: batteryPct !== null && batteryPct <= 100 ? batteryPct : null,
+    reportedBatteryHealth: battery.value,
     verifiedByInspection: false,
   };
 }
@@ -314,6 +453,7 @@ function inspect(p: Product | null, row: Listing) {
     conditionConflict,
     match: p ? identity(p, clean) : null,
     defects: checked,
+    fulfillment: transactionSignals(description),
   };
 }
 function batch(p: Product, listings: Listing[]) {
@@ -367,7 +507,9 @@ function comparable(args: Compare) {
   return { ...data, rows, excluded: data.rows.length - rows.length };
 }
 const defectWeight = (row: NonNullable<ReturnType<typeof inspect>>) =>
-  ["none", "minor", "major", "critical"].indexOf(row.defects.severity) + row.defects.remarks.length;
+  ["none", "minor", "major", "critical"].indexOf(row.defects.severity) +
+  row.defects.remarks.length +
+  row.fulfillment.paymentRisks.length;
 const gradeWeight = (value: string | null) =>
   ["like_new", "good", "fair", "damaged"].indexOf(value ?? "") < 0
     ? 4
@@ -460,6 +602,9 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
           row.grade &&
           row.defects.severity === "none" &&
           !row.defects.remarks.length &&
+          !row.fulfillment.paymentRisks.length &&
+          !row.match?.rom.modifiedOrCrossRegion &&
+          !row.match?.rom.hardwareConflict &&
           (!requiresVariant || row.match?.observedVariant),
       );
       const groups = new Map<string, typeof comparableRows>();

@@ -1,5 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-
 export const UCUZUBUL_CHATGPT_WIDGET_URI = "ui://ucuzubul/listings-v1.html";
 export const UCUZUBUL_CHATGPT_WIDGET_META = {
   ui: { resourceUri: UCUZUBUL_CHATGPT_WIDGET_URI },
@@ -81,6 +79,7 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     if (!data || !Array.isArray(data.listings) || call.isError === true) { unavailable(); return; }
     list.replaceChildren(); sources.replaceChildren();
     const query = text(data.query,120);
+    if (data.origin === "chatgpt_web_research") get("heading").textContent = pick("UcuzuBul · İlan karşılaştırması","UcuzuBul · Listing comparison");
     const validRows = data.listings.slice(0,10).filter(row => row && !!text(row.title,200));
     const prefix = query ? query + " · " : "";
     status.textContent = prefix + (data.status === "unavailable"
@@ -94,9 +93,16 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
       item.append(node("h3",text(row.title,200)));
       item.append(node("p",price || pick("Gözlenen fiyat yok","No observed price"),"price"));
       item.append(node("p",pick("Durum: ","Condition: ") + condition(text(row.condition,20)),"source"));
-      item.append(node("p",pick("Kaynak: ","Source: ") + (text(row.source,50) || pick("Belirtilmedi","Not reported"))+" · "+provider(text(row.provenance,45)),"source"));
-      const date = text(row.observedAt,35);
+      const external = row.origin === "chatgpt_web_research";
+      const source = text(external ? row.host : row.source, 70) || pick("Belirtilmedi","Not reported");
+      const evidence = external ? (row.evidence === "opened_listing_page" ? pick("İlan sayfası gözlemi","Listing page observation") : pick("Arama özeti","Search snippet")) : provider(text(row.provenance,45));
+      item.append(node("p",pick("Kaynak: ","Source: ") + source + " · " + evidence,"source"));
+      const date = text(row.observedOn || row.observedAt,35);
       if (date && Number.isFinite(Date.parse(date))) item.append(node("p",pick("Gözlem: ","Observed: ")+date,"muted"));
+      const battery = row.defects && row.defects.reportedBatteryHealth;
+      if (Number.isInteger(battery) && battery >= 0 && battery <= 100) item.append(node("p",pick("Satıcı beyanı, pil sağlığı: ","Seller-reported battery health: ") + battery + "%","muted"));
+      const signal = row.fulfillment;
+      if (signal && Array.isArray(signal.paymentRisks) && signal.paymentRisks.length) item.append(node("p",pick("Ödeme riski işareti var. Metin sonucundaki ayrıntılara bak.","Payment risk signal. See the text result for details."),"source"));
       list.append(item);
     }
     if (Array.isArray(data.sources)) for (const item of data.sources.slice(0,12)) {
@@ -148,25 +154,11 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
 </body>
 </html>`;
 
-export function registerUcuzuBulChatGPTWidget(server: McpServer): void {
-  server.registerResource(
-    "ucuzubul-chatgpt-listings",
-    UCUZUBUL_CHATGPT_WIDGET_URI,
-    { title: "UcuzuBul listing results", mimeType },
-    async () => ({
-      contents: [
-        {
-          uri: UCUZUBUL_CHATGPT_WIDGET_URI,
-          mimeType,
-          text: html,
-          _meta: {
-            ui: {
-              prefersBorder: true,
-              csp: { connectDomains: [], resourceDomains: [] },
-            },
-          },
-        },
-      ],
-    }),
-  );
+export function widgetResource() {
+  return {
+    uri: UCUZUBUL_CHATGPT_WIDGET_URI,
+    mimeType,
+    text: html,
+    _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } } },
+  };
 }

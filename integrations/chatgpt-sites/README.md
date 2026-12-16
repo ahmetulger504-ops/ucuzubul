@@ -1,6 +1,6 @@
 # UcuzuBul Sites MCP bridge
 
-Not deployed by this package. Read-only Worker: local marketplace registry, runtime scope, and a bounded authorized Pricelists exact-product check. Nothing runs on the user's computer. The Worker sends canonical model and destination only, never account info or arbitrary text; it performs at most one short request per valid call with redirects disabled. Live candidate counts never become verified listings, availability, or price claims. No keys, subscriptions, purchases, or marketplace scraping.
+Not deployed by this package. Read-only Worker: local marketplace registry, runtime scope, and a bounded Pricelists product query. Nothing runs on the user's computer. The Worker sends only a short product query and destination. Do not include account or personal information; it performs at most one short request per valid call with redirects disabled. Live candidate counts never become verified listings, availability, or price claims. No keys, subscriptions, purchases, or marketplace scraping.
 
 From repo root with workspace dependencies available:
 

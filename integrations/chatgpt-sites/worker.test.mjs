@@ -26,10 +26,11 @@ test("bounded provider request, no proxy, evidence not promoted", async (t) => {
     assert.equal(init.redirect, "error");
     assert.equal(init.method, "POST");
     assert.deepEqual(JSON.parse(init.body).shipTo, { country: "TR" });
+    assert.equal(JSON.parse(init.body).query, "Sony WH-1000XM5 ikinci el");
     return Response.json({ rankings: { cheapest: { offers: [{ title: "unverified" }] } } });
   });
   assert.equal(
-    (await call("search_products", { model: "arbitrary text", country: "TR" })).error.code,
+    (await call("search_products", { model: "https://arbitrary.test/", country: "TR" })).error.code,
     -32602,
   );
   assert.equal(
@@ -44,7 +45,7 @@ test("bounded provider request, no proxy, evidence not promoted", async (t) => {
   );
   assert.equal(mock.mock.callCount(), 0);
   const output = content(
-    await call("search_products", { model: "iPhone 13 Pro 128 GB", country: "TR" }),
+    await call("search_products", { model: "Sony WH-1000XM5", country: "TR" }),
   );
   assert.equal(output.status, "unverified_candidates");
   assert.equal(output.verifiedOffers, null);
@@ -199,4 +200,121 @@ test("localized phone spelling and console bundle still match; contradictory cap
   );
   assert.equal(testConsole.status, "match");
   assert.equal(testConsole.observedVariant, "original_disc");
+});
+
+test("bounded spelling normalization matches compact products but not adjacent variants", async () => {
+  for (const [product, title, status] of [
+    [{ brand: "Vivo", model: "X200 Pro", capacityGb: 512 }, "Vivo X200Pro 512GB", "match"],
+    [{ brand: "Vivo", model: "X200Pro", capacityGb: 512 }, "Vivo X-200 Pro 512GB", "match"],
+    [
+      { brand: "Vivo", model: "X200Pro", capacityGb: 512 },
+      "Vivo X200ProMini 512GB",
+      "not_confirmed",
+    ],
+    [
+      { brand: "Vivo", model: "X200 Pro", capacityGb: 512 },
+      "Vivo X200 Ultra 512GB",
+      "not_confirmed",
+    ],
+    [{ brand: "Vivo", model: "X200 Pro", capacityGb: 512 }, "Vivo X200 Pro 256GB", "not_confirmed"],
+    [{ brand: "Apple", model: "iPhone 13 Pro", capacityGb: 128 }, "iPhone13Pro 128 GB", "match"],
+    [
+      { brand: "Apple", model: "iPhone 13 Pro", capacityGb: 128 },
+      "iPhone13ProMax 128 GB",
+      "not_confirmed",
+    ],
+    [{ brand: "Nvidia", model: "RTX 4070 Ti" }, "NVIDIA RTX4070Ti", "match"],
+    [{ brand: "Nvidia", model: "RTX 4070 Ti" }, "NVIDIA RTX4070Ti SUPER", "not_confirmed"],
+    [{ brand: "Sony", model: "WH-1000XM5" }, "Sony WH1000XM5", "match"],
+  ]) {
+    const result = content(
+      await call("validate_product_match", { product, listing: record(1, { title }) }),
+    );
+    assert.equal(result.status, status, title);
+  }
+});
+
+test("multilingual battery health rejects charge readings, invalid figures and contradictions", async () => {
+  for (const [description, expected] of [
+    ["Akku: 86 %", 86],
+    ["Akkuzustand liegt bei 78 %", 78],
+    ["Akkuzustand: 79%", 79],
+    ["Akku-Kapazität: 97 %", 97],
+    ["Akku: 84 % geladen.", null],
+    ["Akkuzustand: 120 %", null],
+    ["Akkuzustand: 93 %. Akku-Gesundheit: 76 %.", null],
+    ["État de la batterie : 88 %.", 88],
+    ["Salud de la batería: 81 %.", 81],
+  ]) {
+    const result = content(
+      await call("extract_listing_defects", { listing: record(1, { description }) }),
+    );
+    assert.equal(result.defects.reportedBatteryHealth, expected, description);
+  }
+});
+
+test("ROM, pickup and payment claims do not confirm hardware or seller trust", async () => {
+  const rows = content(
+    await call("analyze_external_listings", {
+      product: { brand: "Vivo", model: "X200 Pro", capacityGb: 512, variant: "global" },
+      listings: [
+        record(1, {
+          title: "Vivo X200Pro 512 GB CN Version",
+          description: "Global ROM geflasht. Nur Abholung. PayPal Freunde.",
+        }),
+        record(2, {
+          title: "Vivo X200Pro 512 GB",
+          description: "Global Version mit Funtouch OS. Versand möglich. Kein PayPal Freunde.",
+        }),
+        record(3, {
+          title: "Vivo X200Pro 512 GB Global",
+          description: "CN Version. Kein Versand. Nur Vorkasse.",
+        }),
+        record(4, {
+          title: "Vivo X200Pro 512 GB",
+          description: "Global ROM. Envoi possible. Paiement hors plateforme.",
+        }),
+      ],
+    }),
+  ).listings;
+  assert.equal(rows[0].match.status, "not_confirmed");
+  assert.equal(rows[0].match.observedVariant, "china");
+  assert.equal(rows[0].match.rom.reported, "global");
+  assert.equal(rows[0].match.rom.modifiedOrCrossRegion, true);
+  assert.equal(rows[0].fulfillment.pickup, "available");
+  assert.equal(rows[0].fulfillment.shipping, "unavailable");
+  assert.deepEqual(rows[0].fulfillment.paymentRisks, ["paypal_friends_and_family"]);
+  assert.equal(rows[1].match.status, "match");
+  assert.equal(rows[1].fulfillment.shipping, "available");
+  assert.deepEqual(rows[1].fulfillment.paymentRisks, []);
+  assert.equal(rows[2].match.status, "not_confirmed");
+  assert.equal(rows[2].match.rom.hardwareConflict, true);
+  assert.deepEqual(rows[2].fulfillment.paymentRisks, ["unprotected_or_upfront_transfer"]);
+  assert.equal(rows[3].match.observedVariant, null);
+  assert.equal(rows[3].fulfillment.shipping, "available");
+  assert.deepEqual(rows[3].fulfillment.paymentRisks, ["off_platform_payment"]);
+});
+
+test("compare card UI resource is discoverable and has comparison rows without network egress", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", () => {
+    throw Error("unexpected egress");
+  });
+  const meta = (await send("tools/list")).result.tools.find(
+    (tool) => tool.name === "compare_external_listings",
+  )._meta;
+  const uri = meta.ui.resourceUri;
+  assert.ok(
+    (await send("resources/list")).result.resources.some((resource) => resource.uri === uri),
+  );
+  const resource = (await send("resources/read", { uri })).result.contents[0];
+  assert.equal(resource.mimeType, "text/html;profile=mcp-app");
+  assert.deepEqual(resource._meta.ui.csp.connectDomains, []);
+  assert.match(resource.text, /İlan karşılaştırması/u);
+  const reply = await call(
+    "compare_external_listings",
+    group([record(1, { description: "Akkuzustand: 86 %. Nur Abholung." }), record(2)]),
+  );
+  assert.equal(reply.result.structuredContent.listings.length, 2);
+  assert.equal(reply.result.structuredContent.listings[0].defects.reportedBatteryHealth, 86);
+  assert.equal(mock.mock.callCount(), 0);
 });

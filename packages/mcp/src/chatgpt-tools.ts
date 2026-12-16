@@ -22,7 +22,11 @@ import {
   type Region,
   type SearchResponse,
 } from "@ucuzubul/core";
-import { registerUcuzuBulChatGPTWidget, UCUZUBUL_CHATGPT_WIDGET_META } from "./chatgpt-widget.js";
+import {
+  UCUZUBUL_CHATGPT_WIDGET_META,
+  UCUZUBUL_CHATGPT_WIDGET_URI,
+  widgetResource,
+} from "./chatgpt-widget.js";
 
 import {
   externalDescriptions,
@@ -111,7 +115,12 @@ function quote(offer: ComparisonOffer | null) {
 
 export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}): McpServer {
   const server = new McpServer({ name: "ucuzubul-chatgpt-readonly", version: "0.3.0-rc.2" });
-  registerUcuzuBulChatGPTWidget(server);
+  server.registerResource(
+    "ucuzubul-chatgpt-listings",
+    UCUZUBUL_CHATGPT_WIDGET_URI,
+    { title: "UcuzuBul listing results", mimeType: widgetResource().mimeType },
+    async () => ({ contents: [widgetResource()] }),
+  );
   for (const name of Object.keys(externalSchemas) as ExternalTool[]) {
     if (name === "translate_listing") continue;
     server.registerTool(
@@ -120,6 +129,9 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
         description: externalDescriptions[name],
         inputSchema: externalSchemas[name].shape,
         annotations,
+        ...(name === "compare_external_listings" || name === "rank_listings"
+          ? { _meta: UCUZUBUL_CHATGPT_WIDGET_META }
+          : {}),
       },
       (args: unknown) => result(runExternal(name, args)),
     );
