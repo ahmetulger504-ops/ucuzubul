@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import worker from "./.preview/server/index.js";
 const req = (method, params) =>
   worker.fetch(
@@ -707,4 +708,112 @@ test("desktop graphics-card memory is not system RAM, SSD capacity or laptop GPU
   );
   assert.equal(estimate.status, "insufficient_comparable_data");
   assert.deepEqual(estimate.comparableCounts, [3, 3]);
+});
+
+test("comparison widget sends link requests only upon explicit clicks and for known listing paths", async () => {
+  const available = (await send("resources/list")).result.resources;
+  const resource = (await send("resources/read", { uri: available[0].uri })).result.contents[0];
+  const js = /<script>([\s\S]+)<\/script>/.exec(resource.text)[1];
+  class UiNode {
+    children = [];
+    handlers = new Map();
+    disabled = false;
+    hidden = false;
+    constructor(tag) {
+      this.tag = tag;
+    }
+    get childElementCount() {
+      return this.children.length;
+    }
+    append(child) {
+      this.children.push(child);
+    }
+    replaceChildren() {
+      this.children = [];
+    }
+    setAttribute() {}
+    addEventListener(name, fn) {
+      this.handlers.set(name, fn);
+    }
+  }
+  function host(openLinks) {
+    const ids = new Map();
+    const messages = [];
+    let onMessage;
+    const origin = "https://host.example.com";
+    const parent = { postMessage: (msg) => messages.push(JSON.parse(JSON.stringify(msg))) };
+    const window = {
+      parent,
+      addEventListener: (type, cb) => {
+        if (type === "message") onMessage = cb;
+      },
+    };
+    const document = {
+      documentElement: { scrollHeight: 450, lang: "en" },
+      getElementById: (id) => {
+        if (!ids.has(id)) ids.set(id, new UiNode(id));
+        return ids.get(id);
+      },
+      createElement: (tag) => new UiNode(tag),
+    };
+    runInNewContext(js, {
+      window,
+      document,
+      URL,
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+    });
+    const dispatch = (msg) =>
+      onMessage({ source: parent, origin, data: { jsonrpc: "2.0", ...msg } });
+    dispatch({
+      id: 1,
+      result: {
+        hostCapabilities: openLinks ? { openLinks: {} } : {},
+        hostContext: { locale: "tr-TR" },
+      },
+    });
+    const sample = {
+      title: "Test fixture",
+      host: "letgo.com",
+      origin: "chatgpt_web_research",
+      evidence: "opened_listing_page",
+    };
+    const safe = "https://www.letgo.com/item/fixture-iid-1234567890";
+    dispatch({
+      method: "ui/notifications/tool-result",
+      params: {
+        structuredContent: {
+          origin: "chatgpt_web_research",
+          listings: [
+            { ...sample, url: safe },
+            { ...sample, url: "https://www.letgo.com/account/settings" },
+            { ...sample, url: "https://other.example.com/item/fixture-iid-1234567890" },
+            { ...sample, url: safe + "?access_token=synthetic-fixture" },
+            { ...sample, url: safe, evidence: "search_snippet" },
+          ],
+        },
+      },
+    });
+    return { messages, ids, dispatch, safe };
+  }
+  const enabled = host(true);
+  const buttons = enabled.ids
+    .get("list")
+    .children.flatMap((card) => card.children.filter((node) => node.tag === "button"));
+  assert.equal(buttons.length, 1);
+  assert.equal(enabled.messages.filter((msg) => msg.method === "ui/open-link").length, 0);
+  buttons[0].handlers.get("click")({ isTrusted: false });
+  assert.equal(enabled.messages.filter((msg) => msg.method === "ui/open-link").length, 0);
+  buttons[0].handlers.get("click")({ isTrusted: true });
+  const request = enabled.messages.find((msg) => msg.method === "ui/open-link");
+  assert.deepEqual(request.params, { url: enabled.safe });
+  enabled.dispatch({ id: request.id, result: { isError: true } });
+  assert.equal(buttons[0].disabled, false);
+  assert.match(enabled.ids.get("link-status").textContent, /Bağlantı açılamadı/);
+  const unsupported = host(false);
+  assert.ok(
+    unsupported.ids
+      .get("list")
+      .children.every((card) => card.children.every((node) => node.tag !== "button")),
+  );
 });

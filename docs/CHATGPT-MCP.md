@@ -37,7 +37,9 @@ There are no purchasing, message-sending, or tracker mutation tools.
   the underlying seller claims.
 - A read-only MCP Apps widget renders search results, source/evidence,
   prices and warnings within its sandbox. It uses no browser network requests.
-  Plain-text tool content remains available on hosts without UI support.
+  When the host advertises link opening, users can explicitly open a previously
+  opened HTTPS listing from supported marketplaces. No automatic navigation.
+  Plain-text tool content remains available on hosts without UI or link support.
 
 ## Separate private Sites app
 

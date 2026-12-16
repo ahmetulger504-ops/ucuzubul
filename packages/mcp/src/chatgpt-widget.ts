@@ -19,6 +19,7 @@ h1,h2,h3,p{margin:0}h1{font-size:18px}h2{font-size:14px;margin-top:12px}h3{font-
 #status{margin:7px 0}.muted{color:GrayText;font-size:12px}
 ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border-radius:11px;padding:10px;margin-bottom:8px}
 .card p{margin-top:3px}.price{font-weight:650}.source{font-size:12px}
+.card button{margin-top:6px;padding:4px 8px;font:inherit;cursor:pointer}.card button:disabled{cursor:default}
 </style>
 </head>
 <body>
@@ -30,6 +31,7 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
 <summary id="exclusions-label"></summary><ul id="exclusion-reasons"></ul>
 </details>
 <ul id="list" aria-label="Listings"></ul>
+<p id="link-status" class="muted" role="status" hidden></p>
 <section id="coverage" hidden><h2 id="coverage-label">Source coverage</h2><ul id="sources"></ul></section>
 </main>
 <script>
@@ -42,7 +44,16 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
   const exclusionLabel = get("exclusions-label"), exclusionReasons = get("exclusion-reasons");
   const text = (value, size) => typeof value === "string" ? value.slice(0, size) : "";
   let ready = false, target = "*", origin = null, translated = false;
-  let failed = false;
+  let failed = false, openLinks = false, nextLinkId = 2, opening = null;
+  const linkStatus = get("link-status");
+  const ebayItem = /^\/itm\/(?:[^/]+\/)?\d{8,16}\/?$/i;
+  const marketPaths = {
+    "sahibinden.com": /^\/ilan\/[^/]+-\d{8,16}\/detay\/?$/i,
+    "letgo.com": /^\/(?:[a-z]{2}\/)?item\/[^/]+-iid-\d{8,16}\/?$/i,
+    "kleinanzeigen.de": /^\/s-anzeige\/[^/]+\/\d{8,16}-\d+-\d+\/?$/i,
+    "ebay.com": ebayItem, "ebay.de": ebayItem, "ebay.co.uk": ebayItem,
+    "ebay.fr": ebayItem, "ebay.es": ebayItem, "ebay.it": ebayItem,
+  };
   const pick = (tr, en) => translated ? tr : en;
   const send = (message) => host.postMessage(Object.assign({jsonrpc:"2.0"},message),target);
   const notify = (method, params) => send({method,params});
@@ -64,6 +75,25 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     new:pick("Sıfır","New"), used:pick("İkinci el","Used"),
     refurbished:pick("Yenilenmiş","Refurbished")
   })[value] || pick("Belirtilmedi","Not reported");
+  const cosmeticGrade = value => ({
+    like_new:pick("Sıfır gibi","Like new"), good:pick("İyi","Good"),
+    fair:pick("Orta","Fair"), damaged:pick("Hasarlı","Damaged"),
+  })[value] || "";
+  const fulfillmentLabel = value => ({
+    available:pick("Var","Available"),
+    unavailable:pick("Yok","Unavailable"),
+    conflicting:pick("Çelişkili","Conflicting"),
+  })[value] || "";
+  const consoleLabel = value => ({
+    original_disc:pick("İlk kasa, diskli","Original, disc"),
+    original_digital:pick("İlk kasa, dijital","Original, digital"),
+    slim_disc:pick("Slim, diskli","Slim, disc"),
+    slim_digital:pick("Slim, dijital","Slim, digital"),
+    pro_disc:pick("Pro, disk sürücülü","Pro, with disc drive"),
+    pro_digital:pick("Pro, dijital","Pro, digital"),
+    global:pick("Global sürüm","Global hardware"),
+    china:pick("Çin sürümü","China hardware"),
+  })[value] || "";
   const provider = (value) => ({
     index_lead:pick("Arama dizini bağlantısı","Search-index lead"),
     official_api:pick("Resmi API","Official API"),
@@ -71,6 +101,41 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     authorized_local_catalog:pick("Yetkili yerel katalog","Authorized local catalog"),
     fixture:pick("Test verisi","Test fixture")
   })[value] || text(value, 45) || pick("Belirtilmedi","Not reported");
+  function approvedLink(row) {
+    if (!openLinks || row.evidence !== "opened_listing_page") return null;
+    const raw = text(row.url, 512);
+    if (!raw || raw !== row.url) return null;
+    try {
+      const url = new URL(raw);
+      const hostname = url.hostname.replace(/^www\./, "");
+      if (url.protocol !== "https:" || url.port || url.username || url.password || url.hash ||
+          !Object.hasOwn(marketPaths,hostname) || row.host !== hostname || !marketPaths[hostname].test(url.pathname)) return null;
+      if ([...url.searchParams.keys()].some(key =>
+        /^(?:auth|session|signature|sig|key|password|secret|jwt)$/i.test(key) ||
+        /token|x-amz-|x-goog-/i.test(key))) return null;
+      return url.href;
+    } catch { return null; }
+  }
+  function finishLink(unavailable) {
+    if (!opening) return;
+    clearTimeout(opening.timer);
+    opening.button.disabled = false;
+    opening = null;
+    linkStatus.hidden = !unavailable;
+    if (unavailable) linkStatus.textContent = pick(
+      "Bağlantı açılamadı. İlan adresini metin sonucundan kullanabilirsin.",
+      "Could not open the link. You can use the address in the text result."
+    );
+    layout();
+  }
+  function openListing(event, button, url) {
+    if (!event.isTrusted || !ready || !openLinks || opening) return;
+    button.disabled = true;
+    linkStatus.hidden = true;
+    const id = nextLinkId++;
+    opening = {id, button, timer: setTimeout(() => finishLink(true), 5000)};
+    send({id,method:"ui/open-link",params:{url}});
+  }
   function money(value) {
     if (!value || !/^[A-Z]{3}$/.test(text(value.currency,4))) return "";
     const amount = value.amount;
@@ -82,8 +147,11 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     const data = call && call.structuredContent;
     if (!data || !Array.isArray(data.listings) || call.isError === true) { unavailable(); return; }
     list.replaceChildren(); sources.replaceChildren();
+    linkStatus.hidden = true;
     const query = text(data.query,120);
-    if (data.origin === "chatgpt_web_research") get("heading").textContent = pick("UcuzuBul · İlan karşılaştırması","UcuzuBul · Listing comparison");
+    get("heading").textContent = data.origin === "chatgpt_web_research"
+      ? pick("UcuzuBul · İlan karşılaştırması","UcuzuBul · Listing comparison")
+      : pick("UcuzuBul · İlan sonuçları","UcuzuBul · Listing results");
     const validRows = data.listings.slice(0,10).filter(row => row && !!text(row.title,200));
     const prefix = query ? query + " · " : "";
     const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 12 ? v : 0;
@@ -124,17 +192,43 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
       const item = node("li","","card"), price = money(row.price);
       item.append(node("h3",text(row.title,200)));
       item.append(node("p",price || pick("Gözlenen fiyat yok","No observed price"),"price"));
-      item.append(node("p",pick("Durum: ","Condition: ") + condition(text(row.condition,20)),"source"));
+      const grade = cosmeticGrade(text(row.grade,20));
+      item.append(node("p",pick("Durum: ","Condition: ") + condition(text(row.condition,20)) + (grade ? " · " + grade : ""),"source"));
+      const match = row.match;
+      const capacity = match && Array.isArray(match.capacitySignals) && match.capacitySignals.length === 1
+        ? match.capacitySignals[0] : null;
+      const capacityLabel = Number.isSafeInteger(capacity) && capacity > 0 && capacity <= 16384
+        ? (match.capacityKind === "graphics_memory" ? "VRAM: " : pick("Depolama: ","Storage: ")) + capacity + " GB"
+        : "";
+      const edition = match && consoleLabel(text(match.observedVariant,40));
+      const specs = [capacityLabel,edition].filter(Boolean).join(" · ");
+      if (specs) item.append(node("p",specs,"source"));
       const external = row.origin === "chatgpt_web_research";
       const source = text(external ? row.host : row.source, 70) || pick("Belirtilmedi","Not reported");
       const evidence = external ? (row.evidence === "opened_listing_page" ? pick("İlan sayfası gözlemi","Listing page observation") : pick("Arama özeti","Search snippet")) : provider(text(row.provenance,45));
       item.append(node("p",pick("Kaynak: ","Source: ") + source + " · " + evidence,"source"));
       const date = text(row.observedOn || row.observedAt,35);
       if (date && Number.isFinite(Date.parse(date))) item.append(node("p",pick("Gözlem: ","Observed: ")+date,"muted"));
+      const published = text(row.listedOn,10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(published)) item.append(node("p",pick("İlan tarihi: ","Listed: ")+published,"muted"));
       const battery = row.defects && row.defects.reportedBatteryHealth;
       if (Number.isInteger(battery) && battery >= 0 && battery <= 100) item.append(node("p",pick("Satıcı beyanı, pil sağlığı: ","Seller-reported battery health: ") + battery + "%","muted"));
       const signal = row.fulfillment;
+      if (signal) {
+        const shipping = fulfillmentLabel(text(signal.shipping,20));
+        const pickup = fulfillmentLabel(text(signal.pickup,20));
+        const options = [shipping && pick("Kargo: ","Shipping: ") + shipping, pickup && pick("Elden teslim: ","Pickup: ") + pickup].filter(Boolean).join(" · ");
+        if (options) item.append(node("p",options,"source"));
+      }
       if (signal && Array.isArray(signal.paymentRisks) && signal.paymentRisks.length) item.append(node("p",pick("Ödeme riski işareti var. Metin sonucundaki ayrıntılara bak.","Payment risk signal. See the text result for details."),"source"));
+      const href = external ? approvedLink(row) : null;
+      if (href) {
+        const button = node("button",pick("İlanı aç","Open listing"));
+        button.type = "button";
+        button.setAttribute("aria-label",button.textContent + ": " + text(row.title,100));
+        button.addEventListener("click", event => openListing(event,button,href));
+        item.append(button);
+      }
       list.append(item);
     }
     if (Array.isArray(data.sources)) for (const item of data.sources.slice(0,12)) {
@@ -160,6 +254,8 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
       target = origin && origin !== "null" ? origin : "*";
       const locale = text(rpc.result.hostContext && rpc.result.hostContext.locale,20);
       translated = /^tr(?:-|$)/i.test(locale);
+      openLinks = !!(rpc.result.hostCapabilities && rpc.result.hostCapabilities.openLinks &&
+        typeof rpc.result.hostCapabilities.openLinks === "object");
       document.documentElement.lang = translated ? "tr" : "en";
       get("heading").textContent = pick("UcuzuBul · İlan sonuçları","UcuzuBul · Listing results");
       get("notice").textContent = pick("Fiyatlar gözlemdir, ödeme fiyatı değildir. Stok ve satıcı kimliği doğrulanmadı.","Prices are observations, not verified checkout quotes. Stock and seller identity are not verified.");
@@ -169,10 +265,13 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
       ready = true;
       notify("ui/notifications/initialized",{});
       layout();
+    } else if (ready && opening && !rpc.method && rpc.id === opening.id) {
+      finishLink(Boolean(rpc.error || !rpc.result || rpc.result.isError === true));
     } else if (ready && rpc.method === "ui/notifications/tool-result" && rpc.id === undefined) {
       render(rpc.params);
     } else if (ready && rpc.method === "ui/resource-teardown" && (typeof rpc.id === "number" || typeof rpc.id === "string")) {
       send({id:rpc.id,result:{}});
+      finishLink(false);
       ready = false;
       failed = true;
     }
