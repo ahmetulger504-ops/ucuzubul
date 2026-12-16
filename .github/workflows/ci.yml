@@ -29,6 +29,11 @@ jobs:
       - name: Run Vitest suite
         run: npm test
 
+      - name: Verify private Sites hybrid MCP worker
+        run: |
+          node integrations/chatgpt-sites/build.mjs --preview
+          node --test integrations/chatgpt-sites/worker.test.mjs
+
       - name: Run offline reliability regression suite
         run: npm run test:offline
 

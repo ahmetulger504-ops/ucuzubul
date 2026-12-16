@@ -1,3 +1,9 @@
+import { z } from "zod";
+import {
+  externalDescriptions,
+  externalSchemas,
+  runExternal,
+} from "../../packages/mcp/src/external-listings.ts";
 import { discoverMarketplaces } from "../../packages/core/src/commerce/index.ts";
 const endpoint = "https://www.pricelists.org/api/agent/v1/search";
 const models = ["Vivo X200 Pro 512 GB", "iPhone 13 Pro 128 GB", "PlayStation 5"];
@@ -26,6 +32,9 @@ const def = (name, description, inputSchema, openWorldHint = false) => ({
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint },
 });
 const tools = [
+  ...Object.entries(externalSchemas).map(([name, spec]) =>
+    def(name, externalDescriptions[name], z.toJSONSchema(spec, { io: "input" })),
+  ),
   def(
     "search_products",
     "Check Pricelists for one supported exact product and destination. Returns search diagnostics, not verified offers.",
@@ -49,6 +58,8 @@ const info = {
   countries,
   verifiedOffersAvailable: false,
   localOrPrivateAccess: false,
+  externalListings:
+    "ChatGPT searches the web first and sends observed listing fields to read-only tools; the worker does not fetch those links.",
 };
 const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const json = (x, status = 200) => Response.json(x, { headers, status });
@@ -74,6 +85,7 @@ async function readJson(response, max) {
 async function search({ model, country }) {
   const base = {
     provider: "pricelists.org",
+    origin: "ucuzubul_provider",
     model,
     country,
     checkedAt: new Date().toISOString(),
@@ -114,7 +126,7 @@ async function search({ model, country }) {
 async function rpc(request) {
   let msg;
   try {
-    msg = await readJson(request, 8192);
+    msg = await readJson(request, 96 * 1024);
   } catch (e) {
     if (e.message === "oversize") return json({ error: "payload_too_large" }, 413);
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
@@ -136,14 +148,20 @@ async function rpc(request) {
     return result({
       supportedVersions: ["2026-07-28"],
       capabilities: { tools: {} },
-      serverInfo: { name: "ucuzubul-sites", version: "0.1.0" },
+      serverInfo: { name: "ucuzubul-sites", version: "0.2.0" },
     });
   if (msg.method === "tools/list") return result({ tools });
   if (msg.method !== "tools/call") return error(-32601, "Method not found");
   const name = msg.params?.name;
   const args = msg.params?.arguments === undefined ? {} : msg.params.arguments;
   if (!object(args)) return error(-32602, "Invalid arguments");
-  const tool = (value) => result({ content: [{ type: "text", text: JSON.stringify(value) }] });
+  const tool = (value) =>
+    result({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });
+  if (Object.hasOwn(externalSchemas, name)) {
+    const parsed = externalSchemas[name].safeParse(args);
+    if (!parsed.success) return error(-32602, "Invalid external listing arguments");
+    return tool(runExternal(name, parsed.data));
+  }
   if (name === "get_search_diagnostics" && Object.keys(args).length === 0) return tool(info);
   if (
     name === "get_supported_marketplaces" &&

@@ -58,3 +58,22 @@ Private testing options and current requirements:
 - [MCP Apps widget protocol](https://developers.openai.com/plugins/build/chatgpt-ui)
 - [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
   (tunnel permissions and credentials required; no paid service was activated).
+
+## Hybrid web research and analysis / Hibrit web araştırması ve analiz
+
+When provider search is unavailable, **ChatGPT** searches the web and opens the actual listing page, then sends a small JSON record to the UcuzuBul external analysis tools. The server has no ChatGPT web-search capability and neither follows nor verifies submitted URLs. Never pass seller contact details, private URLs, cookies or other credentials. Use only site-permitted access. Do not fill missing prices or conditions from guesses.
+
+Sağlayıcı kullanılamadığında aramayı **ChatGPT** yapar; ilan sayfasında gördüğü bilgiyi MCP'ye aktarır. MCP sunucusu ilan bağlantılarını açmaz, stok ve fiziksel kondisyon doğrulamaz. Dış gözlemler `chatgpt_web_research`, sağlayıcı sonuçları `ucuzubul_provider` olarak etiketlenir. İlanın yayımlanma tarihi (`listedOn`, varsa) ile gözlem tarihi (`observedOn`) ayrı tutulur.
+
+| Tool                                         | Use                                                                                                                                                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `analyze_external_listings`                  | Submit a product and a batch of up to 12 observed listings.                                                                                                                                                         |
+| `validate_product_match`                     | Check brand/model/edition and requested storage against one observation.                                                                                                                                            |
+| `extract_listing_defects`                    | Extract disclosed defects and warnings; absence of a signal does not mean defect-free.                                                                                                                              |
+| `compare_external_listings`, `rank_listings` | Separate country, currency, sales condition and optionally condition grade. Rank recent opened pages first, then seller-text signals, condition grade and asking price.                                             |
+| `calculate_market_value`                     | Median asking price only with at least five distinct recent comparable page observations in the same currency, country, condition grade and identifiable cohort. No currency conversion or transaction-price claim. |
+| `translate_listing`                          | Local server optional Gemma; private hosted worker translates known complete phrases and hands the rest to ChatGPT for display-only translation. Keep the original text separate.                                   |
+
+The product fields are `brand`, `model` (without storage), optional `capacityGb` and optional `variant`. One observation contains `title`, `description`, `price` (positive major-unit `amount` and ISO `currency`, or null), `condition` (used, refurbished, new, or unknown), optional `grade` and `country`, direct `url`, `observedOn` (ISO date), optional `listedOn`, and `evidence` (`opened_listing_page` only if the full listing was opened; otherwise `search_snippet`). Do not publish prompted examples as actual listings or label snippets as live verification.
+
+For an independent end-to-end check, enable UcuzuBul in a **new** ChatGPT chat with web research available. Ask it to search the web for a used Vivo X200 Pro 512 GB, iPhone 13 Pro 128 GB, or PS5, open an actual listing, and send only observed facts to `analyze_external_listings` instead of calling `search_products`. Inspect the tool call and distinguish a web-sourced observation from any native provider result. Use `calculate_market_value` with a small sample to confirm the tool returns insufficient data instead of an invented estimate.

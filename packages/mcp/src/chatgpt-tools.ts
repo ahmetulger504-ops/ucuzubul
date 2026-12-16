@@ -24,6 +24,13 @@ import {
 } from "@ucuzubul/core";
 import { registerUcuzuBulChatGPTWidget, UCUZUBUL_CHATGPT_WIDGET_META } from "./chatgpt-widget.js";
 
+import {
+  externalDescriptions,
+  externalSchemas,
+  runExternal,
+  type ExternalTool,
+} from "./external-listings.js";
+
 const Country = z.enum(["TR", "DE", "FR", "ES", "IT", "NL", "GB", "US"]);
 const Market = z.enum(ALL_MARKETPLACE_SOURCES);
 const Money = z.enum(["TRY", "EUR", "USD", "GBP"]);
@@ -105,6 +112,18 @@ function quote(offer: ComparisonOffer | null) {
 export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}): McpServer {
   const server = new McpServer({ name: "ucuzubul-chatgpt-readonly", version: "0.3.0-rc.2" });
   registerUcuzuBulChatGPTWidget(server);
+  for (const name of Object.keys(externalSchemas) as ExternalTool[]) {
+    if (name === "translate_listing") continue;
+    server.registerTool(
+      name,
+      {
+        description: externalDescriptions[name],
+        inputSchema: externalSchemas[name].shape,
+        annotations,
+      },
+      (args: unknown) => result(runExternal(name, args)),
+    );
+  }
   const file = deps.catalogFile ?? process.env.UCUZUBUL_CATALOG_FILE;
   const catalog = file?.trim() ? new CatalogSearchProvider(file) : undefined;
   const engine = catalog
@@ -155,7 +174,14 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
       const trimmed = clean(query, 120);
       const allowed = regionSources(country);
       const selected = [...new Set(sources ?? allowed)];
-      const base = { query: trimmed, country, dataMode, listings: [], totalCount: 0 };
+      const base = {
+        query: trimmed,
+        country,
+        dataMode,
+        origin: "ucuzubul_provider",
+        listings: [],
+        totalCount: 0,
+      };
       if (!trimmed || selected.some((source) => !allowed.includes(source))) {
         return result({ ...base, sources: [], status: "invalid_input" });
       }
@@ -214,6 +240,7 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
               availabilityStatus: "unverified",
               observedAt: null,
               provenance: dataMode,
+              origin: "ucuzubul_provider",
               inventoryVerified: false,
             });
             count++;
@@ -387,12 +414,14 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
       annotations,
     },
     async ({ title, description, target }) => {
-      if (!gemma) return result({ status: "local_translation_disabled" });
+      const handoff = runExternal("translate_listing", { title, description, target });
+      if (!gemma || handoff.status === "rejected_input") return result(handoff);
       const translation = await translateListingLocally({ title, description }, target, {
         model: LOCAL_LISTING_MODEL,
       });
       return result({
-        status: translation ? "translated" : "local_translation_unavailable",
+        ...handoff,
+        status: translation ? "translated" : "client_translation_required",
         translation,
         original: { title: clean(title, 260), description: clean(description, 900) },
         evidenceBasis: "display_only_not_verification",

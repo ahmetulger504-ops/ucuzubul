@@ -10,6 +10,12 @@ import {
 } from "../packages/mcp/src/chatgpt-tools.js";
 
 const names = [
+  "analyze_external_listings",
+  "calculate_market_value",
+  "compare_external_listings",
+  "extract_listing_defects",
+  "rank_listings",
+  "validate_product_match",
   "analyze_listing",
   "compare_products",
   "get_price_history",
@@ -18,7 +24,7 @@ const names = [
   "search_products",
   "translate_listing",
   "verify_listing",
-];
+].sort();
 async function connected(deps: ChatGptMcpDependencies, work: (client: Client) => Promise<void>) {
   const server = createUcuzuBulChatGptMcpServer(deps);
   const client = new Client({ name: "offline-read-only-test", version: "1.0.0" });
@@ -35,7 +41,7 @@ async function connected(deps: ChatGptMcpDependencies, work: (client: Client) =>
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("registers exactly the eight read-only tools and gracefully handles every one with no egress", async () => {
+it("registers the fourteen read-only tools and gracefully handles every one with no egress", async () => {
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   await connected({ catalogFile: "", enableLocalGemma: false }, async (client) => {
@@ -76,7 +82,7 @@ it("registers exactly the eight read-only tools and gracefully handles every one
       name: "translate_listing",
       arguments: { title: "iPhone 13 Pro", target: "tr" },
     });
-    expect(translation.structuredContent).toMatchObject({ status: "local_translation_disabled" });
+    expect(translation.structuredContent).toMatchObject({ status: "client_translation_required" });
     const history = await client.callTool({
       name: "get_price_history",
       arguments: { idOrQuery: "iphone" },

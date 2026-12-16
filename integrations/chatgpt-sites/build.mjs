@@ -22,6 +22,11 @@ await build({
   entryPoints: [fileURLToPath(local("worker.mjs"))],
   outfile: fileURLToPath(local(dir + "/server/index.js")),
   bundle: true,
+  alias: {
+    "@ucuzubul/core/external-analysis": fileURLToPath(
+      local("../../packages/core/src/external-analysis.ts"),
+    ),
+  },
   platform: "browser",
   format: "esm",
   target: "es2022",
