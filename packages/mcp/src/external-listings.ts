@@ -330,9 +330,15 @@ function translateObservedPhrases(description: string, target: "tr" | "en") {
     });
 }
 const localized = (s: string) =>
-  s.normalize("NFKD").toLowerCase().replace(/ı/g, "i").replace(/\p{M}/gu, "");
+  s
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/ı/g, "i")
+    .replace(/ł/g, "l")
+    .replace(/ß/g, "ss")
+    .replace(/\p{M}/gu, "");
 const explicitBattery =
-  /\b(?:pil\s+sagligi|battery\s+(?:health|condition)|akku[\s-]*(?:zustand|gesundheit|kapazitat)|batteriezustand|maximum\s+capacity|etat\s+de\s+la\s+batterie|salud\s+de\s+(?:la\s+)?bateria)\b[\s:=~-]*(?:liegt\s+bei\s+|ist\s+|is\s+|bei\s+)?(?:([0-9]{1,3})\s*%|%\s*([0-9]{1,3}))(?![\d.,]\d)/gu;
+  /\b(?:pil\s+sagligi|battery\s+(?:health|condition)|akku[\s-]*(?:zustand|gesundheit|kapazitat)|batteriezustand|maximum\s+capacity|etat\s+de\s+la\s+batterie|salud\s+de\s+(?:la\s+)?bateria|(?:kondycja|stan)\s+baterii|(?:salute|stato)\s+(?:della\s+)?batteria)\b[\s:=~-]*(?:liegt\s+bei\s+|ist\s+|is\s+|bei\s+)?(?:([0-9]{1,3})\s*%|%\s*([0-9]{1,3}))(?![\d.,]\d)/gu;
 function batteryHealth(description: string) {
   const body = localized(description);
   const values = new Set<number>();
@@ -433,23 +439,23 @@ function matchesVariant(
 function transactionSignals(description: string) {
   const s = localized(description);
   const shippingDenied =
-    /\b(?:kein(?:e[rsn]?)?\s+versand|versand\s+(?:nicht\s+moglich|ausgeschlossen)|no shipping|does not ship|kargo\s+(?:yok|yapilmaz)|kargolamiyorum|pas d['’]envoi|no se envia|sin envio)\b/u.test(
+    /\b(?:kein(?:e[rsn]?)?\s+versand|versand\s+(?:nicht\s+moglich|ausgeschlossen)|no shipping|does not ship|kargo\s+(?:yok|yapilmaz)|kargolamiyorum|pas d['’]envoi|no se envia|sin envio|brak wysylki|bez wysylki|nessuna spedizione|non spedisco)\b/u.test(
       s,
     );
   const pickupOnly =
-    /\b(?:nur (?:selbst)?abholung|pickup only|collection only|sadece elden(?: teslim)?|yalnizca elden(?: teslim)?|solo recogida|remise en main propre uniquement)\b/u.test(
+    /\b(?:nur (?:selbst)?abholung|pickup only|collection only|sadece elden(?: teslim)?|yalnizca elden(?: teslim)?|solo recogida|remise en main propre uniquement|tylko odbior osobisty|solo ritiro (?:a mano|di persona))\b/u.test(
       s,
     );
   const shipping =
-    /\b(?:versand (?:moglich|gegen|per|inklusive)|shipping (?:available|included)|can ship|kargo(?:yla| ile)|kargo (?:var|olur|yapilir|dahil)|envoi possible|envio disponible|se envia)\b/u.test(
+    /\b(?:versand (?:moglich|gegen|per|inklusive)|shipping (?:available|included)|can ship|kargo(?:yla| ile)|kargo (?:var|olur|yapilir|dahil)|envoi possible|envio disponible|se envia|wysylka (?:mozliwa|dostepna)|spedizione (?:disponibile|possibile))\b/u.test(
       s,
     );
   const pickupDenied =
-    /\b(?:keine? abholung|no pickup|no collection|elden teslim (?:yok|olmaz)|pas de remise en main propre|no (?:hay )?recogida)\b/u.test(
+    /\b(?:keine? abholung|no pickup|no collection|elden teslim (?:yok|olmaz)|pas de remise en main propre|no (?:hay )?recogida|brak odbioru osobistego|nessun ritiro)\b/u.test(
       s,
     );
   const pickup =
-    /\b(?:abholung|pick[ -]?up|collection in person|elden teslim|remise en main propre|recogida)\b/u.test(
+    /\b(?:abholung|pick[ -]?up|collection in person|elden teslim|remise en main propre|recogida|odbior osobisty|ritiro (?:a mano|di persona))\b/u.test(
       s,
     );
   const paymentRisks = new Set<string>();
@@ -467,7 +473,7 @@ function transactionSignals(description: string) {
     )
       paymentRisks.add("paypal_friends_and_family");
     if (
-      /\b(?:nur (?:per )?(?:vorkasse|uberweisung)|uberweisung (?:im voraus|ausschliesslich)|vorkasse|upfront (?:bank )?transfer|bank transfer only|(?:sadece|yalnizca) (?:havale|eft|iban)|(?:havale|eft) (?:sart|zorunlu)|virement uniquement|solo transferencia)\b/u.test(
+      /\b(?:nur (?:per )?(?:vorkasse|uberweisung)|uberweisung (?:im voraus|ausschliesslich)|vorkasse|upfront (?:bank )?transfer|bank transfer only|(?:sadece|yalnizca) (?:havale|eft|iban)|(?:havale|eft) (?:sart|zorunlu)|virement uniquement|solo transferencia|tylko przelew z gory|solo bonifico anticipato)\b/u.test(
         clause,
       )
     )
@@ -479,7 +485,7 @@ function transactionSignals(description: string) {
     )
       paymentRisks.add("irreversible_payment_requested");
     if (
-      /\b(?:pay outside (?:the )?platform|zahlung ausserhalb|plattform umgehen|platform disindan odeme|uygulama disi odeme|paiement hors plateforme|pago fuera de la plataforma)\b/u.test(
+      /\b(?:pay outside (?:the )?platform|zahlung ausserhalb|plattform umgehen|platform disindan odeme|uygulama disi odeme|paiement hors plateforme|pago fuera de la plataforma|platnosc poza platforma|pagamento fuori piattaforma)\b/u.test(
         clause,
       )
     )

@@ -83,6 +83,8 @@ The product fields are `brand`, `model` (without storage), optional `capacityGb`
   Used, refurbished and new are not interchangeable. Conflicting explicit claims
   are withheld from comparison. “Like new” describes cosmetic grade, not a
   factory-new product. Missing condition is never inferred into eligibility.
+  Rules cover common Turkish, English, German, French, Spanish, Polish and
+  Italian seller terms; this is not full translation or physical inspection.
 - Optionally pass an explicitly observed page badge as `reportedAvailability`
   (available, sold, reserved, removed or unknown). Sold, reserved or removed
   notices block comparison. An “available” claim does not prove stock.

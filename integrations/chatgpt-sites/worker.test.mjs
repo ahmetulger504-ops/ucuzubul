@@ -817,3 +817,47 @@ test("comparison widget sends link requests only upon explicit clicks and for kn
       .children.every((card) => card.children.every((node) => node.tag !== "button")),
   );
 });
+
+test("Polish and Italian evidence separates condition, shipping, battery and inactive listings", async () => {
+  const product = { brand: "Apple", model: "iPhone 13 Pro", capacityGb: 128 };
+  const rows = content(
+    await call("analyze_external_listings", {
+      product,
+      listings: [
+        record(1, {
+          country: "PL",
+          description: "Używany. Tylko odbiór osobisty. Kondycja baterii: 84%. Zarezerwowany.",
+        }),
+        record(2, {
+          country: "PL",
+          description: "Odnowiony. Wysyłka możliwa. Tylko przelew z góry.",
+        }),
+        record(3, {
+          country: "IT",
+          description:
+            "Ricondizionato. Non spedisco. Solo ritiro a mano. Stato della batteria: 89%. Venduto.",
+        }),
+        record(4, {
+          country: "IT",
+          description: "Non ricondizionato. Usato. Spedizione disponibile.",
+        }),
+      ],
+    }),
+  ).listings;
+  assert.equal(rows[0].conditionEvidence.observed, "used");
+  assert.equal(rows[0].fulfillment.shipping, "unavailable");
+  assert.equal(rows[0].fulfillment.pickup, "available");
+  assert.equal(rows[0].defects.reportedBatteryHealth, 84);
+  assert.deepEqual(rows[0].availabilityEvidence.inactiveNotices, ["reserved"]);
+  assert.equal(rows[1].conditionConflict, true);
+  assert.equal(rows[1].fulfillment.shipping, "available");
+  assert.deepEqual(rows[1].fulfillment.paymentRisks, ["unprotected_or_upfront_transfer"]);
+  assert.equal(rows[2].conditionEvidence.observed, "refurbished");
+  assert.equal(rows[2].fulfillment.shipping, "unavailable");
+  assert.equal(rows[2].fulfillment.pickup, "available");
+  assert.equal(rows[2].defects.reportedBatteryHealth, 89);
+  assert.deepEqual(rows[2].availabilityEvidence.inactiveNotices, ["sold"]);
+  assert.equal(rows[3].conditionEvidence.observed, "used");
+  assert.equal(rows[3].conditionConflict, false);
+  assert.equal(rows[3].fulfillment.shipping, "available");
+});

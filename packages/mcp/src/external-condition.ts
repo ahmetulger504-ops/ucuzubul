@@ -4,20 +4,26 @@ export type ObservedCondition = "new" | "used" | "refurbished";
 const cues: readonly [ObservedCondition, RegExp][] = [
   [
     "refurbished",
-    /\b(?:refurbished|renewed|reconditionne[e]?|reacondicionado|reacondicionada|generaluberholt|wiederaufbereitet|yenilenmis)\b/gu,
+    /\b(?:refurbished|renewed|reconditionne[e]?|reacondicionado|reacondicionada|generaluberholt|wiederaufbereitet|yenilenmis|odnowion[aye]|ricondizionat[oa])\b/gu,
   ],
   [
     "used",
-    /\b(?:ikinci[ -]el|kullanilmis|kullanildi|benutzt|gebraucht|second[ -]hand|previously used|used (?:for|condition)|pre[ -]owned|de segunda mano|seconde main|occasion|usado|usada)\b/gu,
+    /\b(?:ikinci[ -]el|kullanilmis|kullanildi|benutzt|gebraucht|second[ -]hand|previously used|used (?:for|condition)|pre[ -]owned|de segunda mano|seconde main|occasion|usado|usada|uzywan[aye]|usat[oa])\b/gu,
   ],
   [
     "new",
-    /\b(?:brand new|factory sealed|sealed in (?:its |the )?box|fabrikneu|originalversiegelt|neuf sous scelle|nunca utilizado|precintado de fabrica|sifir urun|kapali kutu|acilmamis kutu)\b/gu,
+    /\b(?:brand new|factory sealed|sealed in (?:its |the )?box|fabrikneu|originalversiegelt|neuf sous scelle|nunca utilizado|precintado de fabrica|sifir urun|kapali kutu|acilmamis kutu|fabrycznie (?:now[aye]|zapakowan[aye])|sigillat[oa] di fabbrica)\b/gu,
   ],
 ];
 
 const normalize = (text: string) =>
-  text.normalize("NFKD").toLowerCase().replace(/ı/g, "i").replace(/\p{M}/gu, "");
+  text
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/ı/g, "i")
+    .replace(/ł/g, "l")
+    .replace(/ß/g, "ss")
+    .replace(/\p{M}/gu, "");
 const contextBefore =
   /\b(?:(?:not|no|never|nicht|nie|kein(?:e[rsn]?)?|non|pas|sin)\s+(?:(?:a|as|als|un|une|de|du)\s+)?|(?:like|looks|almost|nearly|wie|fast|quasi|como|presque)\s+)$/u;
 const contextAfter =
@@ -49,8 +55,10 @@ export function detectConditionEvidence(
       const label = clause
         .trim()
         .replace(/^(?:condition|zustand|durum|etat|estado)\s*[:=-]\s*/u, "");
-      if (/^(?:new|neu|sifir|neuf|nuevo|nueva)$/.test(label)) claims.add("new");
-      if (/^(?:used|gebraucht|ikinci el|occasion|usado|usada)$/.test(label)) claims.add("used");
+      if (/^(?:new|neu|sifir|neuf|nuevo|nueva|nowy|nowa|nuovo|nuova)$/.test(label))
+        claims.add("new");
+      if (/^(?:used|gebraucht|ikinci el|occasion|usado|usada|uzywan[aye]|usat[oa])$/.test(label))
+        claims.add("used");
     }
   }
   const combined = [...new Set([...titleClaims, ...descriptionClaims])].sort();
