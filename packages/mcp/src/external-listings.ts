@@ -355,21 +355,27 @@ const editionNegatedBefore =
   /\b(?:no|not|non|kein(?:e[rsn]?)?|nicht|pas|sans|sin) (?:a |an |the |la |le |de |una? )?$/u;
 const editionNegatedAfter =
   /^ (?:degil(?:dir)?|yok|olmayan|ausgeschlossen|nicht (?:installiert|vorhanden)|not (?:installed|included)|no instalado)\b/u;
-function hasEditionClaim(fields: readonly string[], needle: RegExp) {
+const editionClauses = (value: string) =>
+  value
+    .split(/[.!?;\n]+/u)
+    .map(fold)
+    .filter(Boolean);
+function hasEditionClaim(clauses: readonly string[], needle: RegExp) {
   const pattern = new RegExp(needle.source, needle.flags + "g");
-  return fields.some((s) =>
-    s.split(/[.!?;\n]+/u).some((piece) => {
-      const field = fold(piece);
-      return [...field.matchAll(pattern)].some(
-        (hit) =>
-          !editionNegatedBefore.test(field.slice(Math.max(0, hit.index - 28), hit.index)) &&
-          !editionNegatedAfter.test(field.slice(hit.index + hit[0].length)),
-      );
-    }),
-  );
+  for (const field of clauses) {
+    for (const hit of field.matchAll(pattern)) {
+      if (
+        !editionNegatedBefore.test(field.slice(Math.max(0, hit.index - 28), hit.index)) &&
+        !editionNegatedAfter.test(field.slice(hit.index + hit[0].length))
+      )
+        return true;
+    }
+  }
+  return false;
 }
 function editions(title: string, body: string, brand: string) {
-  const sources = [title, body];
+  const titleClauses = editionClauses(title);
+  const sources = [...titleClauses, ...editionClauses(body)];
   const vendorUsesEditions =
     /^(?:vivo|oppo|xiaomi|redmi|oneplus|realme|iqoo|honor|huawei|poco)$/.test(brand);
   const china =
@@ -378,11 +384,11 @@ function editions(title: string, body: string, brand: string) {
     /\b(?:global|international(?:e[rs]?)?|weltweit) (?:version|versiyon(?:u)?|edition|variant|variante|modell|model(?:i)?|gerat)\b|\b(?:version|versao) (?:globale?|internacionale?|internationale)\b/u;
   const cn =
     hasEditionClaim(sources, china) ||
-    (vendorUsesEditions && hasEditionClaim([title], /\bcn\b(?! rom| firmware)/u));
+    (vendorUsesEditions && hasEditionClaim(titleClauses, /\bcn\b(?! rom| firmware)/u));
   const gl =
     hasEditionClaim(sources, global) ||
     (vendorUsesEditions &&
-      hasEditionClaim([title], /\bglobal\b(?! rom| firmware| flash| version| versiyon)/u));
+      hasEditionClaim(titleClauses, /\bglobal\b(?! rom| firmware| flash| version| versiyon)/u));
   const chinaRom = hasEditionClaim(
     sources,
     /\b(?:cn|china|cin|chinese|chinesisches|originos) (?:stock )?(?:rom|firmware)\b|\b(?:rom|firmware) (?:cn|china|cin|chinese)\b|\boriginos\b/u,
@@ -628,6 +634,10 @@ function batch(p: Product, listings: Listing[]) {
   let conflictingDuplicates = 0;
   let duplicateObservations = 0;
   for (const versions of grouped.values()) {
+    if (versions.length === 1) {
+      rows.push(versions[0]);
+      continue;
+    }
     duplicateObservations += versions.length - 1;
     versions.sort(
       (a, b) =>
