@@ -99,6 +99,9 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     official_api:pick("Resmi API","Official API"),
     local_catalog:pick("Yerel katalog","Local catalog"),
     authorized_local_catalog:pick("Yetkili yerel katalog","Authorized local catalog"),
+    operator_supplied_local_catalog:pick("Yerel katalog","Local catalog"),
+    approved_recorded_observations:pick("Kayıtlı gözlem","Saved observation"),
+    recorded_archive:pick("Tarihî kayıt · Canlı değil","Historical observation · Not live"),
     fixture:pick("Test verisi","Test fixture")
   })[value] || text(value, 45) || pick("Belirtilmedi","Not reported");
   function approvedLink(row) {
@@ -143,13 +146,16 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     try { return new Intl.NumberFormat(document.documentElement.lang,{style:"currency",currency:value.currency}).format(amount); }
     catch { return ""; }
   }
+  function isExternal(origin) {
+    return origin === "client_observations" || origin === "chatgpt_web_research";
+  }
   function render(call) {
     const data = call && call.structuredContent;
     if (!data || !Array.isArray(data.listings) || call.isError === true) { unavailable(); return; }
     list.replaceChildren(); sources.replaceChildren();
     linkStatus.hidden = true;
     const query = text(data.query,120);
-    get("heading").textContent = data.origin === "chatgpt_web_research"
+    get("heading").textContent = isExternal(data.origin)
       ? pick("UcuzuBul · İlan karşılaştırması","UcuzuBul · Listing comparison")
       : pick("UcuzuBul · İlan sonuçları","UcuzuBul · Listing results");
     const validRows = data.listings.slice(0,10).filter(row => row && !!text(row.title,200));
@@ -203,7 +209,7 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
       const edition = match && consoleLabel(text(match.observedVariant,40));
       const specs = [capacityLabel,edition].filter(Boolean).join(" · ");
       if (specs) item.append(node("p",specs,"source"));
-      const external = row.origin === "chatgpt_web_research";
+      const external = isExternal(row.origin);
       const source = text(external ? row.host : row.source, 70) || pick("Belirtilmedi","Not reported");
       const evidence = external ? (row.evidence === "opened_listing_page" ? pick("İlan sayfası gözlemi","Listing page observation") : pick("Arama özeti","Search snippet")) : provider(text(row.provenance,45));
       item.append(node("p",pick("Kaynak: ","Source: ") + source + " · " + evidence,"source"));
@@ -234,6 +240,8 @@ ul{padding:0;margin:7px 0;list-style:none}.card{border:1px solid GrayText;border
     if (Array.isArray(data.sources)) for (const item of data.sources.slice(0,12)) {
       if (!item || !text(item.source,50)) continue;
       const badge = ({
+        found:pick("Kayıt var","Found"), empty:pick("Kayıt yok","Empty"),
+        unconfigured:pick("Yapılandırılmamış","Not configured"), not_checked:pick("Kontrol edilmedi","Not checked"),
         ok:pick("Yanıt geldi","Responded"), partial:pick("Kısmi","Partial"),
         unavailable:pick("Ulaşılamadı","Unavailable"), unsupported:pick("Desteklenmiyor","Unsupported"),
         skipped:pick("Atlandı","Skipped"), error:pick("Hata","Error")

@@ -1,4 +1,11 @@
 import { z } from "zod";
+import { ARCHIVE, searchArchive } from "../../packages/core/src/engine/archive.ts";
+import { isRegion } from "../../packages/core/src/regions.ts";
+import {
+  assistantInstructions,
+  researchPrompt,
+  researchText,
+} from "../../packages/mcp/src/assistant-guidance.ts";
 import {
   externalDescriptions,
   externalSchemas,
@@ -25,10 +32,10 @@ const countries = ["TR", "PL", "US", "DE", "FR", "ES", "GB"];
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const str = (pattern) => ({ type: "string", pattern });
 const choice = (values) => ({ type: "string", enum: values });
-const schema = (properties) => ({
+const schema = (properties, required = Object.keys(properties)) => ({
   type: "object",
   properties,
-  required: Object.keys(properties),
+  required,
   additionalProperties: false,
 });
 const def = (name, description, inputSchema, openWorldHint = false) => ({
@@ -46,11 +53,15 @@ const tools = [
   })),
   def(
     "search_products",
-    "Check the provider for a short product/model name and a supported destination. Do not include personal data. Returns unverified search diagnostics only; use web research and the external listing tools for comparisons.",
-    schema({
-      model: { type: "string", minLength: 2, maxLength: 120, pattern: modelPattern.source },
-      country: choice(countries),
-    }),
+    "Check the provider for a short product/model name and a supported destination. Do not include personal data. Provider mode returns unverified counts. Use mode=archive only for explicitly requested 2026-12-16 observations. For current prices use client web research and the external analysis tools.",
+    schema(
+      {
+        model: { type: "string", minLength: 2, maxLength: 120, pattern: modelPattern.source },
+        country: choice(countries),
+        mode: choice(["provider", "archive"]),
+      },
+      ["model", "country"],
+    ),
     true,
   ),
   def(
@@ -64,7 +75,13 @@ const tools = [
     schema({}),
   ),
 ];
+const handshake = {
+  capabilities: { tools: {}, resources: {}, prompts: {} },
+  serverInfo: { name: "ucuzubul-sites", version: "0.3.0-chatgpt-preview.3" },
+  instructions: assistantInstructions,
+};
 const info = {
+  archive: { ...ARCHIVE, mode: "archive", historicalOnly: true },
   sources: ["Pricelists authorized anonymous product API"],
   searchScope: "general_product_query_unverified_candidates_only",
   countries,
@@ -135,6 +152,40 @@ async function search({ model, country }) {
     return { ...base, status: "source_unavailable" };
   }
 }
+function archiveResult({ model, country }) {
+  const snapshot = searchArchive({ query: model, country });
+  const listings = snapshot.results.flatMap(({ listings }) =>
+    listings.map((item) => ({
+      id: item.id,
+      title: item.title,
+      description: item.description,
+      url: item.url,
+      source: item.source,
+      observedAt: item.evidence.observedOn,
+      provenance: "recorded_archive",
+      origin: "ucuzubul_provider",
+      condition: item.itemLifecycle,
+      inventoryVerified: false,
+      price:
+        item.originalPrice ??
+        (item.priceTL !== null ? { amount: item.priceTL, currency: "TRY" } : null),
+    })),
+  );
+  return {
+    query: model,
+    country,
+    status: listings.length ? "found" : "empty",
+    dataMode: "recorded_archive",
+    archiveDate: ARCHIVE.observedOn,
+    historicalOnly: true,
+    inventoryVerified: false,
+    priceFreshnessVerified: false,
+    totalCount: listings.length,
+    listings,
+    networkRequests: 0,
+  };
+}
+
 async function rpc(request) {
   let msg;
   try {
@@ -157,11 +208,42 @@ async function rpc(request) {
     return error(-32600, "Invalid request");
   if (!Object.hasOwn(msg, "id")) return new Response(null, { status: 202, headers });
   if (msg.method === "server/discover")
+    return result({ supportedVersions: ["2026-07-28"], ...handshake });
+  // Older Streamable HTTP clients use the initialization handshake.
+  if (msg.method === "initialize") {
+    const requested = msg.params?.protocolVersion;
+    if (typeof requested !== "string") return error(-32602, "Missing protocol version");
+    const supported = ["2025-11-25", "2025-06-18", "2025-03-26"];
     return result({
-      supportedVersions: ["2026-07-28"],
-      capabilities: { tools: {}, resources: {} },
-      serverInfo: { name: "ucuzubul-sites", version: "0.2.0" },
+      ...handshake,
+      protocolVersion: supported.includes(requested) ? requested : supported[0],
     });
+  }
+  if (msg.method === "ping") return result({});
+  if (msg.method === "resources/templates/list") return result({ resourceTemplates: [] });
+  if (msg.method === "prompts/list") return result({ prompts: [researchPrompt] });
+  if (msg.method === "prompts/get") {
+    const args = msg.params?.arguments;
+    if (
+      msg.params?.name !== researchPrompt.name ||
+      !object(args) ||
+      typeof args.product !== "string" ||
+      !modelPattern.test(args.product) ||
+      sanitizeUntrustedText(args.product, 120).trust.injectionDetected ||
+      typeof args.country !== "string" ||
+      !/^[A-Za-z]{2}$/.test(args.country)
+    ) {
+      return error(-32602, "Invalid research parameters");
+    }
+    return result({
+      messages: [
+        {
+          role: "user",
+          content: { type: "text", text: researchText(args.product, args.country.toUpperCase()) },
+        },
+      ],
+    });
+  }
   if (msg.method === "tools/list") return result({ tools });
   if (msg.method === "resources/list") {
     const { uri, mimeType } = widgetResource();
@@ -174,13 +256,13 @@ async function rpc(request) {
   if (msg.method !== "tools/call") return error(-32601, "Method not found");
   const name = msg.params?.name;
   const args = msg.params?.arguments === undefined ? {} : msg.params.arguments;
-  if (!object(args)) return error(-32602, "Invalid arguments");
+  if (typeof name !== "string" || !object(args)) return error(-32602, "Invalid arguments");
   const tool = (value) =>
     result({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });
   if (Object.hasOwn(externalSchemas, name)) {
     const parsed = externalSchemas[name].safeParse(args);
     if (!parsed.success) return error(-32602, "Invalid external listing arguments");
-    return tool(runExternal(name, parsed.data));
+    return tool(runExternal(name, parsed.data, "chatgpt_web_research"));
   }
   if (name === "get_search_diagnostics" && Object.keys(args).length === 0) return tool(info);
   if (
@@ -192,15 +274,22 @@ async function rpc(request) {
     return tool({ marketplaces: discoverMarketplaces(args.country) });
   if (
     name === "search_products" &&
-    Object.keys(args).length === 2 &&
+    Object.keys(args).every((key) => ["country", "model", "mode"].includes(key)) &&
+    (args.mode === undefined || args.mode === "provider" || args.mode === "archive") &&
     typeof args.model === "string" &&
     modelPattern.test(args.model) &&
     /\p{L}/u.test(args.model) &&
     !/\d{7,}/.test(args.model) &&
     !sanitizeUntrustedText(args.model, 120).trust.injectionDetected &&
     countries.includes(args.country)
-  )
+  ) {
+    if (args.mode === "archive") {
+      return isRegion(args.country)
+        ? tool(archiveResult(args))
+        : error(-32602, "Unsupported archive region");
+    }
     return tool(await search(args));
+  }
   return error(-32602, "Unknown tool or invalid arguments");
 }
 export default {

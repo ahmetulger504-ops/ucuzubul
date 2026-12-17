@@ -23,7 +23,9 @@
     "paths": {
       "@/*": ["./src/*"],
       "@ucuzubul/core": ["./packages/core/src/index.ts"],
-      "@ucuzubul/core/regions": ["./packages/core/src/regions.ts"]
+      "@ucuzubul/core/regions": ["./packages/core/src/regions.ts"],
+      "@ucuzubul/core/product-feed": ["./packages/core/src/providers/product-feed.ts"],
+      "@ucuzubul/core/external-analysis": ["./packages/core/src/external-analysis.ts"]
     }
   }
 }

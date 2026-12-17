@@ -7,6 +7,11 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  // Node desktop packages must not replace the default Lovable build.
+  nitro:
+    process.env.UCUZUBUL_NODE_BUILD === "1"
+      ? { preset: "node-server", output: { dir: "dist/node" } }
+      : undefined,
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

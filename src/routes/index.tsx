@@ -1,3 +1,4 @@
+import { ArchiveLinks } from "@/components/archive-links";
 import { LanguagePicker } from "@/lib/i18n";
 import { useUiLanguage } from "@/lib/i18n-context";
 import {
@@ -32,8 +33,8 @@ function Index() {
   useEffect(() => {
     document.title =
       language === "en"
-        ? "UcuzBul · Compare second-hand listings"
-        : "UcuzBul · İkinci el ilanları karşılaştır";
+        ? "UcuzuBul · Compare second-hand listings"
+        : "UcuzuBul · İkinci el ilanları karşılaştır";
   }, [language]);
   const { push: pushHistory } = useSearchHistory();
 
@@ -59,7 +60,7 @@ function Index() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[oklch(0.98_0.02_60)] to-background">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 sm:px-6">
         <div className="flex items-center gap-2">
           <span
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-lg font-bold"
@@ -70,9 +71,9 @@ function Index() {
           >
             U
           </span>
-          <span className="text-lg font-bold tracking-tight">UcuzBul</span>
+          <span className="text-base font-bold tracking-tight sm:text-lg">UcuzuBul</span>
         </div>
-        <nav className="flex items-center gap-2 text-sm text-muted-foreground">
+        <nav className="flex items-center gap-2 text-xs text-muted-foreground sm:text-sm">
           <LanguagePicker />
           <Link
             to="/workspace"
@@ -83,7 +84,7 @@ function Index() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-3xl px-6 pt-16 pb-24 text-center sm:pt-24">
+      <main className="mx-auto max-w-3xl px-4 pt-7 pb-16 text-center sm:px-6 sm:pt-14">
         <span
           className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium"
           style={{
@@ -94,17 +95,18 @@ function Index() {
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--color-brand)" }} />
           {country
             ? pick(
-                `${regionSources(country).length} pazaryeri, tek arama`,
-                `${regionSources(country).length} marketplaces, one search`,
+                `${regionSources(country).length} pazaryeri`,
+                `${regionSources(country).length} marketplaces`,
               )
             : t("Önce bir ülke seç")}
         </span>
-        <h1 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-6xl">
-          {pick("İkinci elin en ucuzunu bul.", "Find the lowest second-hand prices.")}
+        <h1 className="mt-5 text-balance text-4xl font-extrabold tracking-tight sm:text-5xl">
+          {pick("İkinci el ilanlarını karşılaştır.", "Compare second-hand listings.")}
         </h1>
         <p className="mt-4 text-base text-muted-foreground sm:text-lg">
-          {t(
-            "Ürününü yaz, seçili ülkedeki pazaryerlerinde arayalım. Açıklamada kusur belirtilen ilanları otomatik gizleyelim.",
+          {pick(
+            "Ürünü ve ülkeyi seç. İlanları bul, gördüğün fiyatları kaydet ve değişimleri takip et.",
+            "Choose a product and country. Find listings, save asking prices and track changes.",
           )}
         </p>
 
@@ -137,16 +139,16 @@ function Index() {
             e.preventDefault();
             submit(q);
           }}
-          className="mx-auto mt-10 flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-border bg-card p-2 shadow-sm sm:flex-row sm:items-center sm:gap-2"
+          className="mx-auto mt-6 flex w-full max-w-2xl items-center gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm"
         >
           <SearchAutocomplete
             value={q}
             onChange={setQ}
             onSubmit={submit}
             autoFocus
-            placeholder={t("Örn: iPhone 13, Nike Air Force 1, kanepe, PS5")}
-            containerClassName="w-full flex-1"
-            inputClassName="w-full rounded-xl bg-transparent px-4 py-3 text-base outline-none placeholder:text-muted-foreground"
+            placeholder={pick("Örn. iPhone 13, PS5", "e.g. iPhone 13, PS5")}
+            containerClassName="min-w-0 flex-1"
+            inputClassName="w-full rounded-xl bg-transparent px-2 py-3 text-base outline-none sm:px-4 placeholder:text-muted-foreground"
           />
           <button
             type="submit"
@@ -174,7 +176,10 @@ function Index() {
           ))}
         </div>
 
-        <div className="mt-16 grid gap-4 sm:grid-cols-3">
+        <div className="mt-8 rounded-2xl border bg-card/70 px-3 py-4">
+          <ArchiveLinks />
+        </div>
+        <div className="mt-8 grid gap-4 sm:grid-cols-3">
           {[
             {
               t: t("Bölgesel site seçimi"),

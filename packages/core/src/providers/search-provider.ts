@@ -7,6 +7,9 @@ export interface RawSearchDocument {
   markdown?: string;
   image?: string | null;
   publishedTime?: string | null;
+  observedOn?: string;
+  /** Manually recorded amount, only accepted from an explicit local catalog. */
+  observedPrice?: { amount: number; currency: "TRY" | "EUR" | "USD" | "GBP" };
   metadata?: {
     ogImage?: string;
     "og:image"?: string;

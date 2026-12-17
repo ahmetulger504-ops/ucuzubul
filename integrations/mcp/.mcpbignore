@@ -1,0 +1,7 @@
+# Use an allowlist so an operator's catalog, history or secrets stay local.
+*
+!ucuzubul.mjs
+!KURULUM.md
+!THIRD-PARTY-NOTICES.txt
+!LICENSE
+!manifest.json

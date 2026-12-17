@@ -59,7 +59,7 @@ export const externalSchemas = {
 export type ExternalTool = keyof typeof externalSchemas;
 export const externalDescriptions: Record<ExternalTool, string> = {
   analyze_external_listings:
-    "After using ChatGPT web research, pass only real seller-page observations for analysis. Do not fabricate missing data; use null price or unknown condition. No links fetched.",
+    "After web research by the AI client, pass only real seller-page observations for analysis. Do not fabricate missing data; use null price or unknown condition. No links fetched.",
   compare_external_listings:
     "Compare external listings in the same country, currency and condition without converting currencies. Only pass actually observed evidence.",
   validate_product_match:
@@ -71,7 +71,7 @@ export const externalDescriptions: Record<ExternalTool, string> = {
   rank_listings:
     "Rank external observations by evidence, defects, grade and price. No claims of independently verified inventory.",
   translate_listing:
-    "Prepare a foreign listing for Turkish or English display translation. Hosted mode reports when ChatGPT must translate; local MCP can use explicitly enabled Gemma. Never replace original evidence.",
+    "Prepare a foreign listing for Turkish or English display translation. Hosted mode reports when the client must translate; local MCP can use explicitly enabled Gemma. Never replace original evidence.",
 };
 type Listing = z.output<typeof listing>;
 type Product = z.output<typeof product>;
@@ -268,7 +268,7 @@ function matchesConsoleVariant(request: string, console: ReturnType<typeof ps5Ed
   );
 }
 
-function safeLink(raw: string) {
+export function sanitizeListingLink(raw: string) {
   const canonical = sanitizeExternalUrl(raw);
   if (!canonical) return null;
   const url = new URL(canonical);
@@ -552,7 +552,7 @@ function defects(row: Listing) {
 }
 const ageDays = (day: string) => Math.floor((Date.now() - Date.parse(day)) / 86400000);
 function inspect(p: Product | null, row: Listing) {
-  const link = safeLink(row.url);
+  const link = sanitizeListingLink(row.url);
   const title = safeText(row.title, 260);
   const description = safeText(row.description, 1200);
   if (
@@ -575,7 +575,6 @@ function inspect(p: Product | null, row: Listing) {
     grade: row.grade ?? null,
     observedOn: row.observedOn,
     listedOn: row.listedOn ?? null,
-    origin: "chatgpt_web_research" as const,
     evidence: row.evidence,
     pageIndependentlyVerified: false,
     inventoryVerified: false,
@@ -741,9 +740,13 @@ function sorted(rows: ReturnType<typeof comparable>["rows"]) {
       b.observedOn.localeCompare(a.observedOn),
   );
 }
-export function runExternal(name: ExternalTool, args: unknown): Record<string, unknown> {
+export function runExternal(
+  name: ExternalTool,
+  args: unknown,
+  origin: "client_observations" | "chatgpt_web_research" = "client_observations",
+): Record<string, unknown> {
   const base = {
-    origin: "chatgpt_web_research",
+    origin,
     evidenceBasis: "caller_supplied_not_independently_verified",
     networkRequests: 0,
   };
@@ -760,7 +763,7 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
         original: { title, description },
         phraseTranslations: translateObservedPhrases(description, r.target),
         guidance:
-          "Translate in ChatGPT for display only; preserve amounts, units, and negative claims. Do not use translation as new evidence.",
+          "Translate in the AI client for display only; preserve amounts, units, and negative claims. Do not use translation as new evidence.",
       };
     }
     case "extract_listing_defects": {
@@ -782,7 +785,7 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
       return {
         ...base,
         status: rows.length ? "analyzed" : "no_usable_listings",
-        listings: rows,
+        listings: rows.map((row) => ({ ...row, origin })),
         rejected,
         conflictingDuplicates,
         duplicateObservations,
@@ -802,7 +805,7 @@ export function runExternal(name: ExternalTool, args: unknown): Record<string, u
       return {
         ...base,
         status: ranked.length ? "observations" : "no_comparable_listings",
-        listings: ranked,
+        listings: ranked.map((row) => ({ ...row, origin })),
         excluded,
         excludedByReason,
         rejected,

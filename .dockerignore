@@ -13,3 +13,7 @@ packages/sdk-py/.venv
 packages/sdk-py/__pycache__
 coverage
 *.log
+
+# Precompiled standalone apps and personal catalog exports
+dist
+**/ucuzubul-katalog*.json

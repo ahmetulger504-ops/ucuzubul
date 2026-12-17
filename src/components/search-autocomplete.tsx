@@ -108,6 +108,12 @@ export function SearchAutocomplete({
       setSuggestions([]);
       return;
     }
+    // Third-party suggestions require an explicit build-time choice.
+    if (import.meta.env.VITE_GOOGLE_SUGGESTIONS !== "1") {
+      setSuggestions([]);
+      setActive(-1);
+      return;
+    }
     // Önbellekte varsa anında göster, debounce'u atla.
     const cached = readCache(cacheKey(q));
     if (cached) {
@@ -144,7 +150,16 @@ export function SearchAutocomplete({
 
   const trimmed = value.trim();
   const showingHistory = trimmed.length < 2 && history.length > 0;
-  const items = showingHistory ? history : suggestions;
+  const items = showingHistory
+    ? history
+    : import.meta.env.VITE_GOOGLE_SUGGESTIONS === "1"
+      ? suggestions
+      : history.filter(
+          (item) =>
+            trimmed.length >= 2 &&
+            item.toLowerCase().includes(trimmed.toLowerCase()) &&
+            item !== trimmed,
+        );
   const visible = useMemo(() => open && items.length > 0, [open, items]);
 
   const choose = (s: string) => {
@@ -163,7 +178,7 @@ export function SearchAutocomplete({
       e.preventDefault();
       setActive((i) => Math.max(-1, i - 1));
     } else if (e.key === "Enter") {
-      if (active >= 0) {
+      if (active >= 0 && active < items.length) {
         e.preventDefault();
         choose(items[active]);
       } else if (trimmed.length >= 2) {
@@ -179,6 +194,7 @@ export function SearchAutocomplete({
     <div ref={rootRef} className={`relative ${containerClassName ?? ""}`}>
       <input
         name={name}
+        maxLength={120}
         autoFocus={autoFocus}
         value={value}
         onChange={(e) => {

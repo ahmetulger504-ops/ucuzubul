@@ -1,4 +1,5 @@
 import { sanitizeExternalUrl } from "../security/url-guard.js";
+import { catalogObservation, isObservationDate } from "../catalog-observation.js";
 import { evaluateProductMatch } from "../intelligence/product-matcher.js";
 import { SOURCE_DOMAIN, UcuzuBulError } from "../types.js";
 import type {
@@ -39,12 +40,29 @@ export class CatalogSearchProvider implements SearchProvider {
         if (!url) throw new Error("Invalid catalog URL");
         const text = (value: unknown, max: number): string | undefined =>
           typeof value === "string" ? value.slice(0, max) : undefined;
+        const date = row.observedOn;
+        if (date !== undefined && !isObservationDate(date))
+          throw new Error("Invalid catalog observation date");
+        const observation =
+          row.observedPrice === undefined
+            ? null
+            : catalogObservation({
+                title: row.title,
+                url,
+                observedOn: date,
+                amount: row.observedPrice?.amount,
+                currency: row.observedPrice?.currency,
+              });
+        if (row.observedPrice !== undefined && !observation)
+          throw new Error("Invalid observed price");
         result.push({
           url,
           title: row.title.slice(0, 300),
           description: text(row.description, 4000),
           markdown: text(row.markdown, 4000),
           publishedTime: text(row.publishedTime, 64),
+          observedOn: date,
+          ...(observation ? { observedPrice: observation.observedPrice } : {}),
           image: text(row.image, 2048),
         });
       }
@@ -55,6 +73,10 @@ export class CatalogSearchProvider implements SearchProvider {
         "Authorized catalog is missing, invalid, or unreadable. No listings were substituted.",
       );
     }
+  }
+
+  async validate() {
+    return (await this.read()).length;
   }
 
   async search(params: ProviderSearchParams): Promise<RawSearchDocument[]> {

@@ -89,32 +89,29 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "UcuzBul — Sahibinden, Dolap, Letgo, Gardrops tek aramada" },
+      { title: "UcuzuBul — İkinci el ilanlarını karşılaştır" },
       {
         name: "description",
-        content:
-          "Sahibinden, Dolap, Letgo ve Gardrops'ta aynı anda arama yap. En ucuz 2. el ilanları filtrele, kusurlu ilanları otomatik ele.",
+        content: "Pazaryerlerinde ikinci el ilan ara, gördüğün fiyatları kaydet ve karşılaştır.",
       },
-      { name: "author", content: "UcuzBul" },
+      { name: "author", content: "UcuzuBul" },
       {
         property: "og:title",
-        content: "UcuzBul — Sahibinden, Dolap, Letgo, Gardrops tek aramada",
+        content: "UcuzuBul — İkinci el ilanlarını karşılaştır",
       },
       {
         property: "og:description",
-        content:
-          "Sahibinden, Dolap, Letgo ve Gardrops'ta aynı anda arama yap. En ucuz 2. el ilanları filtrele, kusurlu ilanları otomatik ele.",
+        content: "Pazaryerlerinde ikinci el ilan ara, gördüğün fiyatları kaydet ve karşılaştır.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       {
         name: "twitter:title",
-        content: "UcuzBul — Sahibinden, Dolap, Letgo, Gardrops tek aramada",
+        content: "UcuzuBul — İkinci el ilanlarını karşılaştır",
       },
       {
         name: "twitter:description",
-        content:
-          "Sahibinden, Dolap, Letgo ve Gardrops'ta aynı anda arama yap. En ucuz 2. el ilanları filtrele, kusurlu ilanları otomatik ele.",
+        content: "Pazaryerlerinde ikinci el ilan ara, gördüğün fiyatları kaydet ve karşılaştır.",
       },
       {
         property: "og:image",
@@ -131,16 +128,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         rel: "stylesheet",
         href: appCss,
-      },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      {
-        rel: "preconnect",
-        href: "https://fonts.gstatic.com",
-        crossOrigin: "anonymous",
-      },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap",
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],

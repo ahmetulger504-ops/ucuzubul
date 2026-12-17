@@ -1,0 +1,22 @@
+{
+  "manifest_version": "0.3",
+  "name": "ucuzubul",
+  "display_name": "UcuzuBul MCP",
+  "version": "0.3.0-chatgpt-preview.3",
+  "description": "İkinci el ilanlarını karşılaştırır. Modeli, fiyatı ve belirtilen kusurları inceler.",
+  "long_description": "UcuzuBul runs locally with 14 read-only tools. Analyze seller text and compare observations from your AI assistant or an explicitly selected local catalog. A dated archive is available on request. No automatic marketplace scraping, payments or messages.",
+  "author": { "name": "UcuzuBul Contributors" },
+  "license": "MIT",
+  "keywords": ["shopping", "second-hand", "price comparison", "Turkish", "ilan"],
+  "server": {
+    "type": "node",
+    "entry_point": "ucuzubul.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/ucuzubul.mjs"]
+    }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "compatibility": { "runtimes": { "node": ">=22.16.0" } }
+}

@@ -169,9 +169,23 @@ export class MarketplaceSearchEngine {
       });
       if (!item) return [];
       const lead = doc.retrieval?.inputType === "index_lead";
+      const observed =
+        this.provider.name === "authorized_local_catalog" ? doc.observedPrice : undefined;
       return [
         {
           ...item,
+          ...(observed
+            ? {
+                priceTL: observed.currency === "TRY" ? observed.amount : null,
+                originalPrice:
+                  observed.currency === "TRY"
+                    ? undefined
+                    : { amount: observed.amount, currency: observed.currency },
+                priceSource: "catalog_observation" as const,
+                // No confidence score for price extraction from free text applies.
+                priceConfidence: 0,
+              }
+            : {}),
           ...(lead
             ? {
                 priceTL: null,
@@ -184,6 +198,9 @@ export class MarketplaceSearchEngine {
           evidence: {
             provider: doc.retrieval?.provider ?? this.provider.name,
             inputType: lead ? "index_lead" : "search_result",
+            ...(this.provider.name === "authorized_local_catalog" && doc.observedOn
+              ? { observedOn: doc.observedOn }
+              : {}),
             inventoryVerified: false,
           },
         },

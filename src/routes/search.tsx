@@ -37,6 +37,7 @@ import {
   type DisplayCurrency,
   type RateSnapshot,
 } from "@/lib/exchange-rates";
+import { ManualSearch } from "@/components/manual-search";
 import { SearchAutocomplete } from "@/components/search-autocomplete";
 import { useSearchHistory } from "@/lib/use-search-history";
 import {
@@ -47,6 +48,7 @@ import {
 } from "@/lib/marketplace/types";
 
 const searchSchema = z.object({
+  archive: fallback(z.number(), 0).optional(),
   country: fallback(z.enum(["TR", "DE", "FR", "ES", "IT", "NL", "GB", "US"]), "TR").default("TR"),
   q: fallback(z.string(), "").default(""),
   sources: fallback(z.string(), "sahibinden,dolap,letgo,gardrops").default(
@@ -65,7 +67,7 @@ export const Route = createFileRoute("/search")({
   component: SearchPage,
   head: ({ match }) => {
     const q = (match.search as { q?: string } | undefined)?.q?.toString() ?? "";
-    const title = q ? `${q} — 2. el arama sonuçları · UcuzBul` : "Arama · UcuzBul";
+    const title = q ? `${q} — 2. el arama sonuçları · UcuzuBul` : "Arama · UcuzuBul";
     return {
       meta: [
         { title },
@@ -109,9 +111,12 @@ function SearchPage() {
   const ALL_SOURCES = regionSources(country);
   const sources = parseSources(search.sources, ALL_SOURCES);
   const query = search.q.trim();
+  const archive = search.archive === 1;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
   useEffect(() => {
     const label = language === "en" ? "Search results" : "Arama sonuçları";
-    document.title = query ? `${query} · ${label} · UcuzBul` : `${label} · UcuzBul`;
+    document.title = query ? `${query} · ${label} · UcuzuBul` : `${label} · UcuzuBul`;
   }, [language, query]);
   const {
     keywords: exclusions,
@@ -132,15 +137,23 @@ function SearchPage() {
   const searchFn = useServerFn(searchMarketplaces);
 
   const { data, isFetching, isError, refetch } = useQuery<SearchResponse>({
-    queryKey: ["marketplace-search", query, country, sources.join(",")],
+    queryKey: ["marketplace-search", query, country, sources.join(","), archive],
     enabled: query.length >= 2 && query.length <= 120 && sources.length > 0,
     staleTime: 60_000,
     queryFn: () =>
       searchFn({
-        data: { query, country, sources, limitPerSource: 25 },
+        data: { query, country, sources, limitPerSource: 25, archive },
       }),
   });
 
+  const manual =
+    data?.status === "unavailable" &&
+    data.results.every(
+      (r) =>
+        r.errorCode === "MISSING_CREDENTIALS" ||
+        (data.telemetry?.configuredProvider === "keyless_fallback" &&
+          r.errorCode === "BLOCKED_URL"),
+    );
   const allListings: Listing[] = useMemo(() => {
     if (!data) return [];
     return data.results.flatMap((r) => r.listings);
@@ -224,7 +237,7 @@ function SearchPage() {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl items-center gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2">
             <span
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-base font-bold"
@@ -235,7 +248,7 @@ function SearchPage() {
             >
               U
             </span>
-            <span className="font-bold tracking-tight">UcuzBul</span>
+            <span className="font-bold tracking-tight">UcuzuBul</span>
           </Link>
           <form
             onSubmit={(e) => {
@@ -246,7 +259,7 @@ function SearchPage() {
                 updateSearch({ q: val });
               }
             }}
-            className="ml-auto flex min-w-0 flex-1 max-w-xl items-center gap-1 rounded-xl border border-border bg-background pr-1"
+            className="order-last flex w-full min-w-0 items-center gap-1 rounded-xl border border-border bg-background pr-1 sm:order-none sm:ml-auto sm:max-w-xl sm:flex-1"
           >
             <SearchAutocomplete
               value={headerQ}
@@ -273,45 +286,66 @@ function SearchPage() {
               {t("Ara")}
             </button>
           </form>
+          <Link to="/workspace" className="ml-auto text-sm font-semibold hover:underline sm:ml-0">
+            {pick("Alışveriş alanı", "Workspace")}
+          </Link>
           <LanguagePicker />
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-6 px-6 py-6 lg:grid-cols-[280px_1fr]">
+      <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6 lg:py-6">
         {/* Filters */}
-        <aside className="space-y-5 lg:sticky lg:top-6 lg:self-start">
-          <FilterCard title={t("Doğrulama modu")}>
-            <label className="flex items-start gap-2 rounded-lg p-2 hover:bg-muted">
-              <input
-                type="radio"
-                name="mode"
-                checked={search.mode === "safe"}
-                onChange={() => updateSearch({ mode: "safe" })}
-                className="mt-1"
-              />
-              <div>
-                <div className="text-sm font-medium">{t("Sadece sıkıntısız")}</div>
-                <div className="text-xs text-muted-foreground">
-                  {t("Açıklamada kusur/hasar geçen ilanlar gizlenir.")}
+        <button
+          type="button"
+          aria-expanded={filtersOpen}
+          aria-controls="search-filters"
+          onClick={() => setFiltersOpen(!filtersOpen)}
+          className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-sm font-semibold lg:hidden"
+        >
+          <span>
+            {filtersOpen ? pick("Filtreleri kapat", "Close filters") : pick("Filtreler", "Filters")}{" "}
+            · {regionName(country, REGIONS[country].label)}
+          </span>
+          <span aria-hidden>{filtersOpen ? "−" : "+"}</span>
+        </button>
+        <aside
+          id="search-filters"
+          className={`${filtersOpen ? "block" : "hidden"} space-y-4 lg:block lg:sticky lg:top-6 lg:self-start`}
+        >
+          {!manual && (
+            <FilterCard title={t("Doğrulama modu")}>
+              <label className="flex items-start gap-2 rounded-lg p-2 hover:bg-muted">
+                <input
+                  type="radio"
+                  name="mode"
+                  checked={search.mode === "safe"}
+                  onChange={() => updateSearch({ mode: "safe" })}
+                  className="mt-1"
+                />
+                <div>
+                  <div className="text-sm font-medium">{t("Sadece sıkıntısız")}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("Açıklamada kusur/hasar geçen ilanlar gizlenir.")}
+                  </div>
                 </div>
-              </div>
-            </label>
-            <label className="flex items-start gap-2 rounded-lg p-2 hover:bg-muted">
-              <input
-                type="radio"
-                name="mode"
-                checked={search.mode === "all"}
-                onChange={() => updateSearch({ mode: "all" })}
-                className="mt-1"
-              />
-              <div>
-                <div className="text-sm font-medium">{t("Hepsi")}</div>
-                <div className="text-xs text-muted-foreground">
-                  {t("Tüm ilanları göster, kusurlulara uyarı işareti ekle.")}
+              </label>
+              <label className="flex items-start gap-2 rounded-lg p-2 hover:bg-muted">
+                <input
+                  type="radio"
+                  name="mode"
+                  checked={search.mode === "all"}
+                  onChange={() => updateSearch({ mode: "all" })}
+                  className="mt-1"
+                />
+                <div>
+                  <div className="text-sm font-medium">{t("Hepsi")}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("Tüm ilanları göster, kusurlulara uyarı işareti ekle.")}
+                  </div>
                 </div>
-              </div>
-            </label>
-          </FilterCard>
+              </label>
+            </FilterCard>
+          )}
 
           <FilterCard title={t("Arama ülkesi")}>
             <select
@@ -341,36 +375,38 @@ function SearchPage() {
               </p>
             )}
           </FilterCard>
-          <FilterCard title={t("Gösterim para birimi")}>
-            <select
-              aria-label={t("Gösterim para birimi")}
-              className="w-full rounded-lg border bg-background p-2"
-              value={displayCurrency}
-              onChange={(e) => {
-                const next = e.target.value;
-                if (next === "" || isDisplayCurrency(next)) setDisplayCurrency(next);
-              }}
-            >
-              <option value="">{t("Orijinal fiyat")}</option>
-              {DISPLAY_CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-            {convert && (
-              <p className="mt-2 text-xs text-muted-foreground" role="status">
-                {rates.isFetching
-                  ? t("Referans kur alınıyor.")
-                  : rates.data
-                    ? pick(
-                        `Frankfurter referans kuru, ${rates.data.date}. Kargo, vergi ve ödeme kuru dahil değil.`,
-                        `Frankfurter reference rates, ${rates.data.date}. Excludes shipping, taxes and payment exchange rates.`,
-                      )
-                    : t("Referans kur alınamadı. Yalnızca orijinal fiyat gösteriliyor.")}
-              </p>
-            )}
-          </FilterCard>
+          {!manual && (
+            <FilterCard title={t("Gösterim para birimi")}>
+              <select
+                aria-label={t("Gösterim para birimi")}
+                className="w-full rounded-lg border bg-background p-2"
+                value={displayCurrency}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (next === "" || isDisplayCurrency(next)) setDisplayCurrency(next);
+                }}
+              >
+                <option value="">{t("Orijinal fiyat")}</option>
+                {DISPLAY_CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+              {convert && (
+                <p className="mt-2 text-xs text-muted-foreground" role="status">
+                  {rates.isFetching
+                    ? t("Referans kur alınıyor.")
+                    : rates.data
+                      ? pick(
+                          `Frankfurter referans kuru, ${rates.data.date}. Kargo, vergi ve ödeme kuru dahil değil.`,
+                          `Frankfurter reference rates, ${rates.data.date}. Excludes shipping, taxes and payment exchange rates.`,
+                        )
+                      : t("Referans kur alınamadı. Yalnızca orijinal fiyat gösteriliyor.")}
+                </p>
+              )}
+            </FilterCard>
+          )}
 
           <FilterCard title={t("Kaynak siteler")}>
             {ALL_SOURCES.map((s) => (
@@ -391,148 +427,156 @@ function SearchPage() {
                     ? t("Seçili değil")
                     : isFetching
                       ? t("Aranıyor")
-                      : data?.results.find((r) => r.source === s)?.error
-                        ? t("Arama hatası")
-                        : !data
-                          ? t("Henüz aranmadı")
-                          : pick(
-                              `${perSourceCount[s] ?? 0} sonuç`,
-                              `${perSourceCount[s] ?? 0} results`,
-                            )}
+                      : manual
+                        ? pick("Elle ara", "Manual search")
+                        : data?.results.find((r) => r.source === s)?.error
+                          ? t("Arama hatası")
+                          : !data
+                            ? t("Henüz aranmadı")
+                            : pick(
+                                `${perSourceCount[s] ?? 0} sonuç`,
+                                `${perSourceCount[s] ?? 0} results`,
+                              )}
                 </span>
               </label>
             ))}
           </FilterCard>
 
-          <FilterCard
-            title={pick(
-              `Fiyat aralığı (${REGIONS[country].currency})`,
-              `Price range (${REGIONS[country].currency})`,
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min={0}
-                value={search.min || ""}
-                onChange={(e) => updateSearch({ min: Number(e.target.value) || 0 })}
-                placeholder={t("En az")}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
-              />
-              <span className="text-muted-foreground">–</span>
-              <input
-                type="number"
-                min={0}
-                value={search.max || ""}
-                onChange={(e) => updateSearch({ max: Number(e.target.value) || 0 })}
-                placeholder={t("En çok")}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
-              />
-            </div>
-          </FilterCard>
-
-          {country === "TR" && (
-            <FilterCard title={t("Şehir")}>
-              <input
-                type="text"
-                value={search.city}
-                onChange={(e) => updateSearch({ city: e.target.value })}
-                placeholder={t("Örn: İstanbul")}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
-              />
-            </FilterCard>
-          )}
-          <FilterCard title={t("Sıralama")}>
-            <select
-              aria-label={t("Sıralama")}
-              value={search.sort}
-              onChange={(e) => updateSearch({ sort: e.target.value })}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
-            >
-              <option value="cheap">{t("En ucuz")}</option>
-              <option value="expensive">{t("En pahalı")}</option>
-            </select>
-          </FilterCard>
-
-          <FilterCard title={t("Fiyat bilgisi")}>
-            <label className="flex items-center gap-2 rounded-lg p-2 hover:bg-muted">
-              <input
-                type="checkbox"
-                checked={search.priced === 1}
-                onChange={(e) => updateSearch({ priced: e.target.checked ? 1 : 0 })}
-              />
-              <span className="text-sm">{t("Fiyatsız ilanları gizle")}</span>
-            </label>
-          </FilterCard>
-
-          <FilterCard title={t("Asla gösterme (kendi kuralların)")}>
-            <p className="px-1 pb-1 text-xs text-muted-foreground">
-              {t(
-                "Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında saklanır, aramalar arası korunur.",
-              )}
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!exclusionInput.trim()) return;
-                addExclusion(exclusionInput);
-                setExclusionInput("");
-              }}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={exclusionInput}
-                onChange={(e) => setExclusionInput(e.target.value)}
-                placeholder={t("Örn: kılıf, replika")}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
-              />
-              <button
-                type="submit"
-                className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold"
-                style={{
-                  background: "var(--color-brand)",
-                  color: "var(--color-brand-foreground)",
-                }}
+          {!manual && (
+            <>
+              <FilterCard
+                title={pick(
+                  `Fiyat aralığı (${REGIONS[country].currency})`,
+                  `Price range (${REGIONS[country].currency})`,
+                )}
               >
-                {t("Ekle")}
-              </button>
-            </form>
-            {exclusions.length > 0 && (
-              <>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {exclusions.map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => removeExclusion(k)}
-                      className="group inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-destructive/50 hover:text-destructive"
-                      title={t("Kaldırmak için tıkla")}
-                    >
-                      <span>{k}</span>
-                      <span className="text-muted-foreground group-hover:text-destructive">×</span>
-                    </button>
-                  ))}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    value={search.min || ""}
+                    onChange={(e) => updateSearch({ min: Number(e.target.value) || 0 })}
+                    placeholder={t("En az")}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+                  />
+                  <span className="text-muted-foreground">–</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={search.max || ""}
+                    onChange={(e) => updateSearch({ max: Number(e.target.value) || 0 })}
+                    placeholder={t("En çok")}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+                  />
                 </div>
-                <button
-                  type="button"
-                  onClick={clearExclusions}
-                  className="mt-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
+              </FilterCard>
+
+              {country === "TR" && (
+                <FilterCard title={t("Şehir")}>
+                  <input
+                    type="text"
+                    value={search.city}
+                    onChange={(e) => updateSearch({ city: e.target.value })}
+                    placeholder={t("Örn: İstanbul")}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+                  />
+                </FilterCard>
+              )}
+              <FilterCard title={t("Sıralama")}>
+                <select
+                  aria-label={t("Sıralama")}
+                  value={search.sort}
+                  onChange={(e) => updateSearch({ sort: e.target.value })}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
                 >
-                  {t("Tümünü temizle")}
-                </button>
-              </>
-            )}
-          </FilterCard>
+                  <option value="cheap">{t("En ucuz")}</option>
+                  <option value="expensive">{t("En pahalı")}</option>
+                </select>
+              </FilterCard>
+
+              <FilterCard title={t("Fiyat bilgisi")}>
+                <label className="flex items-center gap-2 rounded-lg p-2 hover:bg-muted">
+                  <input
+                    type="checkbox"
+                    checked={search.priced === 1}
+                    onChange={(e) => updateSearch({ priced: e.target.checked ? 1 : 0 })}
+                  />
+                  <span className="text-sm">{t("Fiyatsız ilanları gizle")}</span>
+                </label>
+              </FilterCard>
+
+              <FilterCard title={t("Asla gösterme (kendi kuralların)")}>
+                <p className="px-1 pb-1 text-xs text-muted-foreground">
+                  {t(
+                    "Başlık veya açıklamada bu kelime geçen ilanlar gizlenir. Cihazında saklanır, aramalar arası korunur.",
+                  )}
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!exclusionInput.trim()) return;
+                    addExclusion(exclusionInput);
+                    setExclusionInput("");
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={exclusionInput}
+                    onChange={(e) => setExclusionInput(e.target.value)}
+                    placeholder={t("Örn: kılıf, replika")}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold"
+                    style={{
+                      background: "var(--color-brand)",
+                      color: "var(--color-brand-foreground)",
+                    }}
+                  >
+                    {t("Ekle")}
+                  </button>
+                </form>
+                {exclusions.length > 0 && (
+                  <>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {exclusions.map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => removeExclusion(k)}
+                          className="group inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs hover:border-destructive/50 hover:text-destructive"
+                          title={t("Kaldırmak için tıkla")}
+                        >
+                          <span>{k}</span>
+                          <span className="text-muted-foreground group-hover:text-destructive">
+                            ×
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearExclusions}
+                      className="mt-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    >
+                      {t("Tümünü temizle")}
+                    </button>
+                  </>
+                )}
+              </FilterCard>
+            </>
+          )}
         </aside>
 
         {/* Results */}
         <section className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="text-2xl font-bold tracking-tight">
+            <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight">
               {query ? pick(`“${query}” için sonuçlar`, `Results for “${query}”`) : t("Ürün ara")}
             </h1>
-            {data && (
+            {data && !manual && (
               <span className="text-sm text-muted-foreground">
                 {pick(
                   `${filtered.length} gösteriliyor · ${stats.total} bulundu · ${stats.clean} kusur belirtilmemiş · ${stats.priced} fiyatlı`,
@@ -546,6 +590,28 @@ function SearchPage() {
             <BarcodeObservations key={country + ":" + query} barcode={query} country={country} />
           )}
           {country === "FR" && <FranceFuelPanel />}
+          {archive && (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+            >
+              <strong>{pick("Arşiv · 16 Aralık 2026", "Archive · 16 December 2026")}</strong>
+              <p className="mt-1">
+                {pick(
+                  "Yalnızca o gün kaydedilen üç ilanda aranır. Bugünkü fiyat ve stok doğrulanmadı.",
+                  "Only three listings recorded that day are searched. Current prices and stock are unverified.",
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => updateSearch({ archive: undefined })}
+                className="mt-2 font-semibold underline"
+              >
+                {pick("Arşivden çık", "Leave archive")}
+              </button>
+            </div>
+          )}
+          {manual && <ManualSearch query={query} sources={sources} />}
           <ImportedOffersPanel />
           {!query && (
             <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
@@ -595,9 +661,9 @@ function SearchPage() {
             </div>
           )}
 
-          {data && (
+          {data && !manual && (
             <>
-              <ProviderStatus response={data} />
+              {!archive && <ProviderStatus response={data} />}
               <SourceStatus response={data} />
               {data.telemetry?.provider === "authorized_local_catalog" && (
                 <div role="status" className="rounded-xl border border-border bg-card p-4 text-sm">
@@ -624,9 +690,15 @@ function SearchPage() {
               )}
               {data.status === "unavailable" ? null : filtered.length === 0 && !isFetching ? (
                 <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-                  {t(
-                    "Filtrelere uyan ilan bulunamadı. Doğrulama modunu &quot;Hepsi&quot; yaparak tüm ilanları görebilirsin.",
-                  )}
+                  {archive && !stats.total
+                    ? pick(
+                        "Bu ürün için seçtiğin kaynaklarda arşiv kaydı yok.",
+                        "No archive record for this product in the selected sources.",
+                      )
+                    : pick(
+                        "Filtrelerle eşleşen ilan yok. Filtreleri değiştirip tekrar dene.",
+                        "No matching listings. Try changing the filters.",
+                      )}
                 </div>
               ) : (
                 <ul className="grid gap-3">
@@ -667,6 +739,8 @@ function FilterCard({ title, children }: { title: string; children: React.ReactN
 
 function providerLabel(provider: string | undefined, pick: (tr: string, en: string) => string) {
   switch (provider) {
+    case "recorded_archive":
+      return pick("Arşiv", "Archive");
     case "firecrawl":
       return "Firecrawl";
     case "firecrawl_self_hosted":
@@ -1384,7 +1458,7 @@ function ListingCard({
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <a
             href={safeHref}
             target="_blank"
@@ -1457,6 +1531,9 @@ function ListingCard({
                 }).format(converted)}
               </span>
             )}
+            {listing.evidence?.observedOn && (
+              <time dateTime={listing.evidence.observedOn}>{listing.evidence.observedOn}</time>
+            )}
             {listing.evidence?.provider && (
               <span>{providerLabel(listing.evidence.provider, pick)}</span>
             )}
@@ -1473,7 +1550,8 @@ function ListingCard({
             )}
             {(listing.priceTL !== null || listing.originalPrice) && (
               <span className="rounded-md border border-border px-2 py-0.5">
-                {listing.freshnessStatus === "stale"
+                {listing.evidence?.provider === "recorded_archive" ||
+                listing.freshnessStatus === "stale"
                   ? pick(
                       "Geçmiş fiyat, güncelliği doğrulanmadı",
                       "Historical price, not verified as current",

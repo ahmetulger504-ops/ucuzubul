@@ -1,5 +1,6 @@
 // Pure, browser-safe regional selection. Locale/timezone are hints, not GPS.
 import type { MarketplaceSource, Listing } from "./types.js";
+export { SOURCE_DOMAIN } from "./types.js";
 export const REGIONS = {
   TR: { label: "Türkiye", currency: "TRY", sources: ["sahibinden", "dolap", "letgo", "gardrops"] },
   DE: { label: "Almanya", currency: "EUR", sources: ["kleinanzeigen"] },

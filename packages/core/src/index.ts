@@ -27,6 +27,7 @@ export * from "./adapters/base.js";
 export * from "./adapters/marketplaces.js";
 export * from "./engine/normalize.js";
 export * from "./engine/search-engine.js";
+export * from "./engine/archive.js";
 export * from "./intelligence/listing-translation.js";
 export * from "./commerce/index.js";
 export * from "./providers/keyless-search.js";

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { runInNewContext } from "node:vm";
 import worker from "./.preview/server/index.js";
 const req = (method, params) =>
@@ -860,4 +862,68 @@ test("Polish and Italian evidence separates condition, shipping, battery and ina
   assert.equal(rows[3].conditionEvidence.observed, "used");
   assert.equal(rows[3].conditionConflict, false);
   assert.equal(rows[3].fulfillment.shipping, "available");
+});
+
+test("Streamable HTTP initialization and prompts work alongside native discovery", async () => {
+  const initialized = await send("initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "test", version: "1.0.0" },
+  });
+  assert.equal(initialized.result.protocolVersion, "2025-11-25");
+  assert.ok(initialized.result.capabilities.tools);
+  assert.deepEqual((await send("ping")).result, {});
+  const prompt = (await send("prompts/list")).result.prompts[0];
+  const response = await send("prompts/get", {
+    name: prompt.name,
+    arguments: { country: "tr", product: "PlayStation 5" },
+  });
+  assert.match(response.result.messages[0].content.text, /PlayStation 5/);
+  assert.equal((await call(["get_search_diagnostics"], {})).error.code, -32602);
+});
+
+test("the historical archive requires explicit selection and never contacts a provider", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("unexpected request");
+  });
+  const data = content(
+    await call("search_products", {
+      model: "iPhone 13 Pro 128 GB",
+      country: "TR",
+      mode: "archive",
+    }),
+  );
+  assert.equal(data.archiveDate, "2026-12-16");
+  assert.equal(data.historicalOnly, true);
+  assert.equal(data.inventoryVerified, false);
+  assert.equal(data.listings[0].price.amount, 33000);
+  assert.equal(data.listings[0].observedAt, "2026-12-16");
+  assert.equal(
+    (await call("search_products", { model: "PlayStation 5", country: "TR", mode: "wrong" })).error
+      .code,
+    -32602,
+  );
+  assert.equal(mock.mock.callCount(), 0);
+});
+
+test("MCP SDK connects to the hosted build and reads the offline archive", async () => {
+  const url = new URL("https://test.invalid/mcp");
+  const pipe = new StreamableHTTPClientTransport(url, {
+    fetch: (input, init) => worker.fetch(new Request(input, init)),
+  });
+  const client = new Client({ name: "ucuzubul-worker-qa", version: "1.0.0" });
+  try {
+    await client.connect(pipe);
+    assert.equal((await client.listTools()).tools.length, 10);
+    assert.equal((await client.listPrompts()).prompts.length, 1);
+    assert.equal((await client.listResources()).resources.length, 1);
+    const output = await client.callTool({
+      name: "search_products",
+      arguments: { model: "Vivo X200 Pro 512 GB", country: "DE", mode: "archive" },
+    });
+    assert.equal(output.structuredContent.listings[0].price.amount, 500);
+    assert.equal(output.structuredContent.inventoryVerified, false);
+  } finally {
+    await client.close();
+  }
 });

@@ -29,6 +29,9 @@ jobs:
       - name: Run Vitest suite
         run: npm test
 
+      - name: Verify the portable read-only MCP server with both transports
+        run: npm run test:mcp
+
       - name: Verify private Sites hybrid MCP worker
         run: |
           node integrations/chatgpt-sites/build.mjs --preview

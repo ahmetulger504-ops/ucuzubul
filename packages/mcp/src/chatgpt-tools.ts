@@ -1,8 +1,11 @@
+import { assistantInstructions, researchPrompt, researchText } from "./assistant-guidance.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import {
   ALL_MARKETPLACE_SOURCES,
+  ARCHIVE,
+  searchArchive,
   CatalogSearchProvider,
   LOCAL_LISTING_MODEL,
   MarketplaceSearchEngine,
@@ -32,6 +35,7 @@ import {
   externalDescriptions,
   externalSchemas,
   runExternal,
+  sanitizeListingLink,
   type ExternalTool,
 } from "./external-listings.js";
 
@@ -90,8 +94,10 @@ function clean(value: string, limit: number): string {
 }
 
 function listingUrl(url: string, source?: MarketplaceSource) {
+  const link = sanitizeListingLink(url);
+  if (!link) return null;
   for (const candidate of source ? [source] : ALL_MARKETPLACE_SOURCES) {
-    const safe = sanitizeExternalUrl(url, [SOURCE_DOMAIN[candidate]]);
+    const safe = sanitizeExternalUrl(link.url, [SOURCE_DOMAIN[candidate]]);
     if (safe && isListingDetailUrl(candidate, safe)) return { url: safe, source: candidate };
   }
   return null;
@@ -114,7 +120,46 @@ function quote(offer: ComparisonOffer | null) {
 }
 
 export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}): McpServer {
-  const server = new McpServer({ name: "ucuzubul-chatgpt-readonly", version: "0.3.0-rc.2" });
+  const server = new McpServer(
+    {
+      name: "ucuzubul-chatgpt-readonly",
+      title: "UcuzuBul MCP",
+      version: "0.3.0-chatgpt-preview.3",
+    },
+    { instructions: assistantInstructions },
+  );
+  server.registerPrompt(
+    researchPrompt.name,
+    {
+      title: researchPrompt.title,
+      description: researchPrompt.description,
+      argsSchema: {
+        product: z
+          .string()
+          .trim()
+          .min(2)
+          .max(120)
+          .describe(researchPrompt.arguments[0].description),
+        country: z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z]{2}$/)
+          .describe(researchPrompt.arguments[1].description),
+      },
+    },
+    ({ product, country }) => {
+      const name = clean(product, 120);
+      if (name.length < 2) throw new Error("Invalid product name");
+      return {
+        messages: [
+          {
+            role: "user",
+            content: { type: "text", text: researchText(name, country.toUpperCase()) },
+          },
+        ],
+      };
+    },
+  );
   server.registerResource(
     "ucuzubul-chatgpt-listings",
     UCUZUBUL_CHATGPT_WIDGET_URI,
@@ -172,9 +217,15 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
     {
       title: "Search products",
       description:
-        "Search approved saved or local catalog observations. No live scraping or Firecrawl.",
+        "Search an approved local catalog. Only set mode=archive if the user explicitly requests the 2026-12-16 archive. For current listings, use the host web search and analyze_external_listings. Never verifies live stock.",
       inputSchema: {
-        query: z.string().trim().min(2).max(120),
+        query: z
+          .string()
+          .trim()
+          .min(2)
+          .max(120)
+          .describe("Product name, model and requested capacity"),
+        mode: z.enum(["catalog", "archive"]).default("catalog"),
         country: Country.default("TR"),
         sources: z.array(Market).min(1).max(4).optional(),
         limit: z.number().int().min(1).max(20).default(10),
@@ -182,14 +233,18 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
       annotations,
       _meta: UCUZUBUL_CHATGPT_WIDGET_META,
     },
-    async ({ query, country, sources, limit }) => {
+    async ({ query, country, sources, limit, mode }) => {
+      const archive = mode === "archive";
+      const reader = archive ? searchArchive : read;
+      const provenance = archive ? "recorded_archive" : dataMode;
       const trimmed = clean(query, 120);
       const allowed = regionSources(country);
       const selected = [...new Set(sources ?? allowed)];
       const base = {
         query: trimmed,
         country,
-        dataMode,
+        dataMode: provenance,
+        ...(archive ? { historicalOnly: true, archiveDate: ARCHIVE.observedOn } : {}),
         origin: "ucuzubul_provider",
         listings: [],
         totalCount: 0,
@@ -197,15 +252,21 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
       if (!trimmed || selected.some((source) => !allowed.includes(source))) {
         return result({ ...base, sources: [], status: "invalid_input" });
       }
-      if (!read) {
+      if (!reader) {
         latest = {
           status: "unavailable",
           sources: selected.map((source) => ({ source, status: "unconfigured", count: 0 })),
         };
-        return result({ ...base, ...latest });
+        return result({
+          ...base,
+          ...latest,
+          reason: "no_authorized_catalog",
+          nextStep:
+            "Use your own permitted web search or ask for listing text, then call analyze_external_listings. Only use mode=archive for an explicit historical request.",
+        });
       }
       try {
-        const snapshot = await read({
+        const snapshot = await reader({
           query: trimmed,
           country,
           sources: selected,
@@ -248,10 +309,11 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
                 Money.safeParse(price.currency).success
                   ? price
                   : null,
-              condition: "unknown",
+              condition: archive && item.itemLifecycle === "used" ? "used" : "unknown",
               availabilityStatus: "unverified",
-              observedAt: null,
-              provenance: dataMode,
+              observedAt: item.evidence?.observedOn ?? null,
+              ...(archive ? { description: clean(item.description, 900) } : {}),
+              provenance,
               origin: "ucuzubul_provider",
               inventoryVerified: false,
             });
@@ -391,13 +453,14 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
       annotations,
     },
     async ({ title, description, source, url, localAi, target }) => {
-      if (url && !listingUrl(url, source)) return result({ status: "unsupported_or_invalid_url" });
+      const safe = url ? listingUrl(url, source) : null;
+      if (url && !safe) return result({ status: "unsupported_or_invalid_url" });
       try {
         const analysis = await analyzeListing({
           title,
           description,
           source,
-          url,
+          url: safe?.url,
           verifyAvailability: false,
         });
         const localEvidence =
@@ -406,7 +469,21 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
             : null;
         return result({
           status: "analyzed",
-          analysis,
+          // The core uses a default marketplace internally. Never present it as
+          // an observed seller or link for a text-only request.
+          analysis: safe
+            ? analysis
+            : {
+                ...analysis,
+                listing: {
+                  ...analysis.listing,
+                  id: source ? analysis.listing.id : null,
+                  source: source ?? null,
+                  url: null,
+                  canonicalUrl: null,
+                },
+                attribution: { ...analysis.attribution, source: source ?? null },
+              },
           condition: "unknown",
           provenance: "caller_supplied_text",
           localEvidence,
@@ -505,6 +582,10 @@ export function createUcuzuBulChatGptMcpServer(deps: ChatGptMcpDependencies = {}
     () =>
       result({
         dataMode,
+        archive: { ...ARCHIVE, mode: "archive", historicalOnly: true },
+        workflow:
+          "For current offers, use host web research plus analyze_external_listings. Do not treat stored prices as live.",
+        historyConfigured: Boolean(deps.tracker),
         localGemmaConfigured: gemma,
         localGemmaAvailabilityChecked: false,
         cache: engine?.getCacheStats() ?? null,

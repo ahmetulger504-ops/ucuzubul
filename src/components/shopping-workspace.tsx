@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LanguagePicker } from "@/lib/i18n";
 import { useUiLanguage } from "@/lib/i18n-context";
 import {
@@ -40,9 +40,11 @@ type CompareClaims = (
 export function ShoppingWorkspace({
   homeHref = "/",
   compareClaims,
+  renderSelection,
 }: {
   homeHref?: string;
   compareClaims?: CompareClaims;
+  renderSelection?: (entries: WorkspaceEntry[]) => ReactNode;
 }) {
   const { pick, locale } = useUiLanguage();
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
@@ -114,7 +116,7 @@ export function ShoppingWorkspace({
     <div className="min-h-screen bg-background">
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-5 sm:px-6">
         <a href={homeHref} className="font-bold">
-          UcuzBul
+          UcuzuBul
         </a>
         <LanguagePicker />
       </header>
@@ -260,6 +262,7 @@ export function ShoppingWorkspace({
                 )}
               </p>
             )}
+            {view === "compare" && shown.length > 0 && renderSelection?.(shown)}
             {view === "compare" && compareClaims && (
               <OptionalClaims
                 key={shown.map((row) => row.id).join(":")}

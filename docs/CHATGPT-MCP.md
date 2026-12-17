@@ -3,6 +3,26 @@
 This is a development branch, not a release. The RC2 tag, main branch and
 published GitHub Pages demo are unaffected. No production access is implied.
 
+## Selecting a connection
+
+Use [the Turkish setup guide](../integrations/mcp/KURULUM.md) for the portable package.
+Run `npm run build:mcp` to reproduce it. The standalone `dist/mcp/ucuzubul.mjs` accepts
+`--check`, `--config all`, `--http`, `--catalog` and `--history`. Its default stdio profile
+has 14 read-only tools. Its HTTP port is 3100. The separate web app uses port 3000.
+
+The hosted Worker has 10 tools. An existing private installation retains its
+current version until its owner deploys an update. No hosting account, external
+endpoint, access token or tunnel is provisioned by this package. Test changes
+locally with `npm run test:mcp:worker` before an authorized deployment.
+
+Both profiles include the prompt `ikinci_el_arastir`, supported by AI clients
+with MCP prompt discovery. For explicit requests for historical records,
+`search_products` accepts `mode: "archive"`. On Node use `query`, on the Worker
+use `model`. The 3 summaries come from the [16 December field notes](USED-DISCOVERY-2026-12-16.md).
+The observation date does not imply a current market price, publication date or stock.
+Default Node search uses the selected catalog. Default Worker search can send a
+short model and country query to Pricelists and reports unverified candidate counts.
+
 ## Local read-only MCP
 
 ```sh
@@ -64,7 +84,7 @@ Private testing options and current requirements:
 
 When provider search is unavailable, **ChatGPT** searches the web and opens the actual listing page, then sends a small JSON record to the UcuzuBul external analysis tools. The server has no ChatGPT web-search capability and neither follows nor verifies submitted URLs. Never pass seller contact details, private URLs, cookies or other credentials. Use only site-permitted access. Do not fill missing prices or conditions from guesses.
 
-Sağlayıcı kullanılamadığında aramayı **ChatGPT** yapar; ilan sayfasında gördüğü bilgiyi MCP'ye aktarır. MCP sunucusu ilan bağlantılarını açmaz, stok ve fiziksel kondisyon doğrulamaz. Dış gözlemler `chatgpt_web_research`, sağlayıcı sonuçları `ucuzubul_provider` olarak etiketlenir. İlanın yayımlanma tarihi (`listedOn`, varsa) ile gözlem tarihi (`observedOn`) ayrı tutulur.
+Sağlayıcı kullanılamadığında asistan izinli bir web araması yapabiliyorsa ilan sayfasında gördüğü bilgiyi MCP'ye aktarır. MCP sunucusu ilan bağlantılarını açmaz, stok ve fiziksel kondisyon doğrulamaz. Dış gözlemler taşınabilir sunucuda `client_observations`, ChatGPT Worker üzerinde `chatgpt_web_research` etiketiyle gösterilir. Sağlayıcı sonuçlarının etiketi `ucuzubul_provider` olur. İlanın yayımlanma tarihi (`listedOn`, varsa) ile gözlem tarihi (`observedOn`) ayrı tutulur.
 
 | Tool                                         | Use                                                                                                                                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

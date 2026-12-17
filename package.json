@@ -10,6 +10,11 @@
     "packages/sdk-ts"
   ],
   "scripts": {
+    "start": "node baslat.mjs",
+    "build:local": "node scripts/build-local.mjs",
+    "build:portable": "npm run build:packages && npm run build:local && npm run build:mcp && npm run mcp:check",
+    "mcp:chatgpt": "node --env-file-if-exists=.env --import tsx packages/mcp/src/assistant.ts",
+    "mcp:chatgpt:http": "node --env-file-if-exists=.env --import tsx packages/mcp/src/assistant.ts --http",
     "dev": "vite dev",
     "build": "vite build",
     "build:demo": "vite build --config vite.demo.config.mjs",
@@ -26,7 +31,11 @@
     "mcp:http": "node --env-file-if-exists=.env --import tsx packages/mcp/src/cli.ts --http",
     "api:start": "node --env-file-if-exists=.env --import tsx packages/api/src/cli.ts",
     "benchmark": "tsx benchmarks/run-benchmarks.ts",
-    "test:offline": "node scripts/compile-core-offline.cjs && node --test tests/reliability.offline.test.mjs tests/sdk.offline.test.mjs tests/expanded.offline.test.mjs tests/security.expanded.offline.test.mjs tests/sdk.expanded.offline.test.mjs tests/regions.offline.test.mjs tests/regional-verification.offline.test.mjs"
+    "test:offline": "node scripts/compile-core-offline.cjs && node --test tests/reliability.offline.test.mjs tests/sdk.offline.test.mjs tests/expanded.offline.test.mjs tests/security.expanded.offline.test.mjs tests/sdk.expanded.offline.test.mjs tests/regions.offline.test.mjs tests/regional-verification.offline.test.mjs",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "mcp:check": "node dist/mcp/ucuzubul.mjs --check",
+    "test:mcp": "npm run build:mcp && node scripts/smoke-mcp-bundle.mjs",
+    "test:mcp:worker": "node integrations/chatgpt-sites/build.mjs --preview && node --test integrations/chatgpt-sites/worker.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -92,6 +101,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "esbuild": "0.28.2",
     "eslint": "^9.32.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-prettier": "^5.2.6",

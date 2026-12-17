@@ -7,7 +7,11 @@ function visit(dir, src, dest) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) visit(file, src, dest);
-    else if (file.endsWith(".ts")) {
+    else if (file.endsWith(".json")) {
+      const out = path.join(dest, path.relative(src, file));
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.copyFileSync(file, out);
+    } else if (file.endsWith(".ts")) {
       const out = path.join(dest, path.relative(src, file).replace(/\.ts$/, ".js"));
       const result = ts.transpileModule(fs.readFileSync(file, "utf8"), {
         compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },

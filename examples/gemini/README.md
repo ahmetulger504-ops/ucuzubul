@@ -1,5 +1,11 @@
 # Gemini Integration (Gemini CLI & Python SDK)
 
+For the **14-tool read-only assistant** run `npm run build:mcp` from the repository
+root and print your settings with `node dist/mcp/ucuzubul.mjs --config gemini`.
+See [the setup guide](../../integrations/mcp/KURULUM.md).
+
+## Legacy profile with price tracker writes
+
 ## Option A: Gemini CLI MCP Server
 
 Build packages first (`npm run build:packages`), then add to `~/.gemini/settings.json`:

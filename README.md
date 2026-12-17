@@ -1,6 +1,6 @@
 # UcuzuBul — AI-Native Turkish Shopping Intelligence Engine (`v0.3.0-rc.2`)
 
-UcuzuBul is an open-source, AI-native shopping intelligence platform for manual shopping research and permission-gated marketplace sources. Live access to individual marketplaces is never assumed. It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **9-tool MCP server**, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
+UcuzuBul is an open-source, AI-native shopping intelligence platform for manual shopping research and permission-gated marketplace sources. Live access to individual marketplaces is never assumed. It preserves the original TanStack Start + React web application while exposing a modular intelligence engine, a **14-tool read-only MCP server**, a separate 9-tool legacy server, a **REST API (OpenAPI 3.1)**, and official **TypeScript** and **Python SDKs**.
 
 [Public keyless demo](https://ahmetulger504-ops.github.io/ucuzubul/) ·
 [English guide](docs/RELEASE-QUICKSTART-EN.md) · [Türkçe rehber](docs/FIRST-USE.md) ·
@@ -8,6 +8,39 @@ UcuzuBul is an open-source, AI-native shopping intelligence platform for manual 
 
 **Pre-release.** Live electronics and second-hand marketplace offers are not verified.
 The hosted demo is the same keyless workspace and contains no offers, backend, or Ollama.
+
+## Hızlı başlangıç
+
+**Node.js 22.16+** ile hazır kaynak paketinde aşağıdaki komutlar doğrudan
+çalışır. Sunucuyu bağlamadan önce dosyaları kalıcı bir klasöre çıkar.
+
+```sh
+node dist/mcp/ucuzubul.mjs --check
+node dist/mcp/ucuzubul.mjs --config codex
+```
+
+- [Türkçe MCP kurulum kılavuzu](integrations/mcp/KURULUM.md) Claude Desktop, Cursor, Gemini CLI, VS Code, Codex, Docker ve yerel HTTP adımlarını içerir.
+- `node baslat.mjs` web uygulamasını [127.0.0.1:3000](http://127.0.0.1:3000) adresinde başlatır. Alternatif bir port için `node baslat.mjs --port 3005` kullan. Yerel web uygulaması ve MCP bağımsızdır.
+- **Alışveriş alanı → Karşılaştırmaya ekle → Karşılaştır → MCP kataloğunu indir** yoluyla seçtiğin ilanları aktarabilirsin. MCP tarayıcıya kendiliğinden erişmez.
+- `node dist/mcp/ucuzubul.mjs --http` yerel Streamable HTTP uç noktasını `http://127.0.0.1:3100/mcp` adresinde sunar. Stdio istemcileri süreci kendileri başlatır.
+- **ChatGPT** için [bulut bağlantısı ve 10 araçlı sunucu sürümü](docs/CHATGPT-MCP.md) ayrıdır. Paketi indirmek, bir ChatGPT hesabını veya bağlı eklentiyi değiştirmez.
+- Canlı pazaryeri sağlayıcısı varsayılan olarak bağlı değildir. İlan metni, kendi kataloğun veya asistanının izinli web araştırmasıyla çalışabilirsin. Üç tarihli kayıt sadece arşiv açıkça seçildiğinde gösterilir.
+
+### Kaynaktan yeniden derleme
+
+Önceden derlenmiş `dist` klasörü yoksa veya kod değiştiyse proje kökünde şu komutları çalıştır.
+
+```sh
+npm ci --ignore-scripts
+npm run build:portable
+npm run test:mcp
+npm run test:mcp:worker
+```
+
+Yalnızca taşınabilir sunucu için `npm run build:mcp` yeterlidir. `dist/mcp` klasörü
+Node.js ile bağımsız çalışır. Claude uzantısını yeniden üretmek için resmi MCPB
+aracının 2.1.2 sürümüyle `mcpb validate dist/mcp/manifest.json` ve
+`mcpb pack dist/mcp UcuzuBul.mcpb` kullan. Bu komutlar uzantıyı imzalamaz.
 
 ## Keyless shopping workspace
 
@@ -49,7 +82,8 @@ does not publish or deploy a demo automatically.
 - **Market Analytics & Trust**:
   - IQR-outlier-filtered market value estimation (`estimateMarketValue` with sample size and confidence), 0–100 deal scoring (`calculateDealScore`), fraud/anomaly risk assessment (`assessListingRisk`), clean alternative finder (`findAlternatives`), and persistent price tracking (`PriceTracker`).
   - Untrusted external content sanitization, prompt-injection neutralization, anti-SSRF URL validation, and credential redaction.
-- **Provider-Agnostic MCP Server (`@ucuzubul/mcp`)**: Supports **stdio** and **Streamable HTTP** transports with 9 tools (`search_products`, `compare_prices`, `analyze_listing`, `detect_defects`, `estimate_market_value`, `calculate_deal_score`, `assess_listing_risk`, `find_alternatives`, `track_price`), resources, and prompts.
+- **Read-only assistant server** with 14 tools, a research prompt, a widget and two transports. [Setup and scope](integrations/mcp/KURULUM.md).
+- **Legacy MCP server (`@ucuzubul/mcp`)**: Supports **stdio** and **Streamable HTTP** transports with 9 tools (`search_products`, `compare_prices`, `analyze_listing`, `detect_defects`, `estimate_market_value`, `calculate_deal_score`, `assess_listing_risk`, `find_alternatives`, `track_price`), resources, and prompts.
 - **Developer Ecosystem**: REST API + OpenAPI 3.1 (`@ucuzubul/api`), TypeScript SDK (`@ucuzubul/sdk`), Python SDK (`packages/sdk-py`), Docker & Compose, deterministic benchmarks, CI/CD, and integration examples for Claude, Codex, ChatGPT, and Gemini.
 
 ## Quickstart
@@ -58,7 +92,7 @@ does not publish or deploy a demo automatically.
 
 - Node.js 22.16+ (for `--env-file-if-exists`)
 - Python 3.10+ (optional, for the Python SDK)
-- Either a `FIRECRAWL_API_KEY` for live search, or an operator-authorized local catalog via `UCUZUBUL_CATALOG_FILE`
+- For the optional provider-backed legacy search only, use an authorized local catalog via `UCUZUBUL_CATALOG_FILE` or a permitted provider. The 14-tool assistant and manual workspace run without keys.
 
 ```bash
 npm install --legacy-peer-deps
@@ -88,7 +122,10 @@ npm run dev
 npm run build
 ```
 
-### 4. MCP Server Installation & Transport Modes
+### 4. Legacy MCP installation and transport modes
+
+This section describes the 9-tool profile with tracker writes. For the read-only
+assistant, run `npm run build:mcp` and `node dist/mcp/ucuzubul.mjs --config all` instead.
 
 ```bash
 # Stdio transport (Claude Desktop, Claude Code, Codex, Cursor, Gemini CLI)

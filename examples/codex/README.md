@@ -1,5 +1,11 @@
 # OpenAI Codex CLI Integration
 
+For the **14-tool read-only assistant** run `npm run build:mcp` from the repository
+root and print your settings with `node dist/mcp/ucuzubul.mjs --config codex`.
+See [the setup guide](../../integrations/mcp/KURULUM.md).
+
+## Legacy profile with price tracker writes
+
 1. Install and build the workspace packages:
    ```bash
    npm install --legacy-peer-deps

@@ -147,7 +147,7 @@ export interface Listing {
   /** Publication timestamp reported by the document, not its observation time. */
   publishedAt?: string | null;
   priceConfidence: number;
-  priceSource: PriceExtractionResult["source"];
+  priceSource: PriceExtractionResult["source"] | "catalog_observation";
   matchScore: number;
   matchedTokens: string[];
   variantMismatch?: boolean;
@@ -161,6 +161,8 @@ export interface Listing {
   evidence?: {
     provider: string;
     inputType: "search_result" | "provider_scrape" | "provided_text" | "index_lead";
+    /** Calendar date reported for a saved observation. Distinct from listing publication. */
+    observedOn?: string;
     publishedTime?: string | null;
     inventoryVerified: false;
   };

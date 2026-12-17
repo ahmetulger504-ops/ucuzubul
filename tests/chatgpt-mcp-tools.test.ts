@@ -283,3 +283,79 @@ it("runs the read-only hybrid comparison over the authenticated HTTP MCP transpo
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+it("uses the dated archive only on request, inside the requested market and variant", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  await connected({ catalogFile: "", enableLocalGemma: false }, async (client) => {
+    const prompt = await client.getPrompt({
+      name: "ikinci_el_arastir",
+      arguments: { product: "PlayStation 5", country: "tr" },
+    });
+    expect(prompt.messages[0].content).toMatchObject({
+      type: "text",
+      text: expect.stringContaining("compare_external_listings"),
+    });
+    const lookup = (query: string, country: string, mode?: string) =>
+      client.callTool({ name: "search_products", arguments: { query, country, mode } });
+    for (const [query, country, amount, currency] of [
+      ["iPhone 13 Pro 128 GB", "TR", 33000, "TRY"],
+      ["Vivo X200 Pro 512 GB", "DE", 500, "EUR"],
+      ["PlayStation 5", "TR", 38000, "TRY"],
+    ] as const) {
+      expect((await lookup(query, country, "archive")).structuredContent).toMatchObject({
+        historicalOnly: true,
+        archiveDate: "2026-12-16",
+        inventoryVerified: false,
+        dataMode: "recorded_archive",
+        listings: [
+          {
+            condition: "used",
+            price: { amount, currency },
+            observedAt: "2026-12-16",
+            availabilityStatus: "unverified",
+          },
+        ],
+      });
+      expect((await lookup(query, country)).structuredContent).toMatchObject({
+        status: "unavailable",
+        dataMode: "unconfigured",
+        listings: [],
+      });
+    }
+    for (const [query, country] of [
+      ["iPhone 13 Pro 256 GB", "TR"],
+      ["Vivo X200 Pro 512 GB", "TR"],
+      ["PlayStation 5", "US"],
+      ["PlayStation 4", "TR"],
+    ]) {
+      expect((await lookup(query, country, "archive")).structuredContent).toMatchObject({
+        status: "empty",
+        listings: [],
+      });
+    }
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("does not invent a marketplace for pasted text or echo credentials in signed links", async () => {
+  await connected({ catalogFile: "", enableLocalGemma: false }, async (client) => {
+    const title = "iPhone 13 Pro";
+    const analysis = await client.callTool({
+      name: "analyze_listing",
+      arguments: { title, description: "Ekran çatlak." },
+    });
+    expect(analysis.structuredContent).toMatchObject({
+      analysis: { listing: { hasDefect: true, id: null, url: null, source: null } },
+    });
+    for (const name of ["verify_listing", "analyze_listing"]) {
+      const url = "https://www.letgo.com/item/iphone-iid-123456789?signature=hidden-value";
+      const result = await client.callTool({
+        name,
+        arguments: name === "verify_listing" ? { url } : { title, url },
+      });
+      expect(result.structuredContent).toMatchObject({ status: "unsupported_or_invalid_url" });
+      expect(JSON.stringify(result)).not.toContain("hidden-value");
+    }
+  });
+});
